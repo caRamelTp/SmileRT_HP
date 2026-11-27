@@ -143,6 +143,13 @@
             padding: 2px 8px;
             border-radius: var(--radius-full);
             margin-top: 4px;
+            margin-right: 4px;
+        }
+
+        .deadline-badge.partial {
+            background: rgba(251, 191, 36, 0.15);
+            color: #d97706;
+            margin-top: 2px;
         }
 
         .deadline-badge.open {
@@ -348,15 +355,20 @@
                 const pCount = e.performers.length;
                 const sCount = e.performers.reduce((sum, p) => sum + p.songs.length, 0);
                 const open = isSetlistOpen(e);
-                const hasOverrides = !open && hasActiveOverrides(e);
-                const deadlineInfo = e.setlistDeadline
-                    ? (open
-                        ? `<span class="deadline-badge open">受付中 〜${formatDeadline(e.setlistDeadline)}</span>`
-                        : `<span class="deadline-badge closed">受付終了</span>`)
-                    : '';
-                const clickable = open || hasOverrides;
+                const separate = hasSeparateProfileDeadline(e);
+                const profileOpen = isProfileOpen(e);
+                const badges = [];
+                // プロフィール受付期限（セトリと別に設定されている場合のみ表示）
+                if (separate) badges.push(profileOpen
+                    ? `<span class="deadline-badge open">プロフィール受付中 〜${formatDeadline(e.profileDeadline)}</span>`
+                    : `<span class="deadline-badge closed">プロフィール受付終了</span>`);
+                if (e.setlistDeadline) badges.push(open
+                    ? `<span class="deadline-badge open">${separate ? 'セトリ' : ''}受付中 〜${formatDeadline(e.setlistDeadline)}</span>`
+                    : `<span class="deadline-badge closed">${separate ? 'セトリ' : ''}受付終了</span>`);
+                const deadlineInfo = badges.join('');
+                const clickable = isAnyInputOpen(e);
                 return `
-          <div class="event-pick ${clickable ? '' : 'closed'}" onclick="${clickable ? `selectEvent(${jsArg(e.id)})` : `showToast('セトリ受付は終了しました', 'error')`}">
+          <div class="event-pick ${clickable ? '' : 'closed'}" onclick="${clickable ? `selectEvent(${jsArg(e.id)})` : `showToast('受付は終了しました', 'error')`}">
             <div class="ev-emoji" style="font-size:1.5rem;font-weight:800;color:${clickable ? 'var(--accent-blue)' : 'var(--text-muted)'}">Live</div>
             <div style="flex:1;min-width:0">
               <div class="ev-title">${escHtml(e.title || '無題')}</div>
@@ -372,9 +384,9 @@
             selectedEventId = eventId;
             const ev = db.getEvent(eventId);
             if (!ev) return;
-            // 期限チェック
-            if (!isSetlistOpen(ev) && !hasActiveOverrides(ev)) {
-                showToast('セトリ受付は終了しました', 'error');
+            // 期限チェック（プロフィール・セトリのどちらかが受付中なら選択可）
+            if (!isAnyInputOpen(ev)) {
+                showToast('受付は終了しました', 'error');
                 selectedEventId = null;
                 return;
             }
@@ -403,7 +415,10 @@
 
         function renderPerformerList(ev) {
             const list = document.getElementById('performerPickList');
-            const globalOpen = isSetlistOpen(ev);
+            // 新規登録はプロフィール・セトリのどちらかが全体で受付中なら可能
+            const globalOpen = isSetlistOpen(ev) || isProfileOpen(ev);
+            const newBtn = document.querySelector('.new-register-btn');
+            if (newBtn) newBtn.style.display = globalOpen ? '' : 'none';
             if (!ev.performers.length) {
                 list.innerHTML = `
           <div class="glass-card" style="text-align:center;padding:var(--space-2xl)">
@@ -414,21 +429,23 @@
                 return;
             }
             list.innerHTML = ev.performers.map((p, i) => {
-                const canEdit = globalOpen || isSetlistOpenFor(ev, p.id);
+                const profileEditable = isProfileOpenFor(ev, p.id);
+                const setlistEditable = isSetlistOpenFor(ev, p.id);
+                const canEdit = profileEditable || setlistEditable;
+                const partial = profileEditable && !setlistEditable ? 'プロフィールのみ編集可'
+                    : !profileEditable && setlistEditable ? 'セトリのみ編集可（プロフィール受付終了）' : '';
                 return `
-        <div class="performer-pick ${canEdit ? '' : 'closed'}" onclick="${canEdit ? `goToInput(${jsArg(p.id)})` : `showToast('この出演者のセトリ変更は許可されていません', 'error')`}" style="${canEdit ? '' : 'opacity:0.45;cursor:not-allowed;'}">
+        <div class="performer-pick ${canEdit ? '' : 'closed'}" onclick="${canEdit ? `goToInput(${jsArg(p.id)})` : `showToast('この出演者の変更は許可されていません', 'error')`}" style="${canEdit ? '' : 'opacity:0.45;cursor:not-allowed;'}">
           <span class="p-order">${i + 1}</span>
           ${safeColor(p.cyalumeColor) ? `<span class="color-swatch" style="background:${escHtml(safeColor(p.cyalumeColor))}"></span>` : ''}
           <div style="flex:1;min-width:0">
             <div class="p-name">${escHtml(p.name || '未入力')}</div>
             <div class="p-songs">${p.songs.length ? p.songs.map(s => escHtml(s.title || '曲名未入力')).join(' / ') : '曲なし'}</div>
+            ${canEdit && partial ? `<span class="deadline-badge partial">${partial}</span>` : ''}
           </div>
           <span class="p-arrow">${canEdit ? '→' : '×'}</span>
         </div>`;
             }).join('');
-            // 受付終了の場合は新規登録ボタンを非表示
-            const newBtn = document.querySelector('.new-register-btn');
-            if (newBtn) newBtn.style.display = globalOpen ? '' : 'none';
         }
 
         function goToInput(performerId) {

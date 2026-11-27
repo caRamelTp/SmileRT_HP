@@ -961,7 +961,12 @@
                 <div class="form-group">
                     <label class="form-label">セトリ受付期限</label>
                     <input type="datetime-local" class="form-input" id="evSetlistDeadline">
-                    <p class="text-muted" style="font-size:0.78rem;margin-top:4px">空欄の場合は期限なし（常時受付）になります</p>
+                    <p class="text-muted" style="font-size:0.78rem;margin-top:4px">空欄の場合は期限なし（常時受付）になります。曲目・技術リクエスト・写真掲載はこの期限で締め切られます</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">プロフィール受付期限（任意）</label>
+                    <input type="datetime-local" class="form-input" id="evProfileDeadline">
+                    <p class="text-muted" style="font-size:0.78rem;margin-top:4px">出演者名・Discord・X・サイリウムカラー・パーカー・アイコン素材だけを、セトリとは別の期限で締め切ります（フライヤー・告知画像用に先に集めたい場合など）。<br>空欄の場合はセトリ受付期限と同じになります</p>
                 </div>
                 <hr style="border-color:var(--border-color);margin:var(--space-lg) 0">
                 <h4 class="mb-md">スケジュール</h4>
@@ -1117,7 +1122,7 @@
             editingEventId = null;
             document.getElementById('eventModalTitle').textContent = 'イベント新規作成';
             document.getElementById('evSaveBtn').textContent = '作成する';
-            ['evTitle', 'evDate', 'evVenue', 'evNotes', 'evSetlistDeadline', 'evSchVenue', 'evSchRehStart', 'evSchRehEnd', 'evSchMeet', 'evSchOpen', 'evSchStart', 'evSchExStart', 'evSchExEnd', 'evSchClear']
+            ['evTitle', 'evDate', 'evVenue', 'evNotes', 'evSetlistDeadline', 'evProfileDeadline', 'evSchVenue', 'evSchRehStart', 'evSchRehEnd', 'evSchMeet', 'evSchOpen', 'evSchStart', 'evSchExStart', 'evSchExEnd', 'evSchClear']
                 .forEach(id => document.getElementById(id).value = '');
             document.getElementById('evSchStart').value = '17:00';
             openModal('createEventModal');
@@ -1133,6 +1138,7 @@
             document.getElementById('evVenue').value = ev.venue;
             document.getElementById('evNotes').value = ev.notes || '';
             document.getElementById('evSetlistDeadline').value = ev.setlistDeadline || '';
+            document.getElementById('evProfileDeadline').value = ev.profileDeadline || '';
             const s = ev.schedule || {};
             document.getElementById('evSchVenue').value = s.venueEntry || '';
             document.getElementById('evSchRehStart').value = s.rehearsalStart || '';
@@ -1162,6 +1168,13 @@
                 fullClear: document.getElementById('evSchClear').value
             };
             const setlistDeadline = document.getElementById('evSetlistDeadline').value;
+            const rawProfileDeadline = document.getElementById('evProfileDeadline').value;
+            // 期限の前後関係チェック（独立した期限なので保存は可能。意図しない設定だけ確認する）
+            if (rawProfileDeadline && setlistDeadline && new Date(rawProfileDeadline) > new Date(setlistDeadline)) {
+                if (!confirm(`プロフィール受付期限（${formatDeadline(rawProfileDeadline)}）がセトリ受付期限（${formatDeadline(setlistDeadline)}）より後になっています。\n\nセトリ締切後もプロフィールだけ編集できる状態になりますが、このまま保存しますか？`)) return;
+            }
+            // セトリ期限と同じ日時なら分ける意味がないので空欄（＝セトリと同じ）として保存
+            const profileDeadline = (rawProfileDeadline && rawProfileDeadline !== setlistDeadline) ? rawProfileDeadline : '';
             if (editingEventId) {
                 const ev = db.getEvent(editingEventId);
                 ev.title = title; ev.date = document.getElementById('evDate').value;
@@ -1169,10 +1182,11 @@
                 ev.notes = document.getElementById('evNotes').value.trim();
                 ev.startTime = document.getElementById('evSchStart').value;
                 ev.setlistDeadline = setlistDeadline;
+                ev.profileDeadline = profileDeadline;
                 ev.schedule = schedule;
                 db.saveEvent(ev); showToast('更新しました', 'success');
             } else {
-                const ev = createEvent({ title, date: document.getElementById('evDate').value, venue: document.getElementById('evVenue').value.trim(), startTime: document.getElementById('evSchStart').value || '17:00', notes: document.getElementById('evNotes').value.trim(), setlistDeadline, schedule });
+                const ev = createEvent({ title, date: document.getElementById('evDate').value, venue: document.getElementById('evVenue').value.trim(), startTime: document.getElementById('evSchStart').value || '17:00', notes: document.getElementById('evNotes').value.trim(), setlistDeadline, profileDeadline, schedule });
                 db.saveEvent(ev); currentEventId = ev.id; showToast('作成しました！', 'success');
             }
             closeModal('createEventModal'); renderEventList(); selectEvent(currentEventId);
@@ -1200,6 +1214,8 @@
               <span>${ev.performers.length}人</span>
               ${ev.setlistDeadline ? `<span style="font-weight:600;color:${isSetlistOpen(ev) ? 'var(--accent-green)' : 'var(--accent-red)'}">${isSetlistOpen(ev) ? '🟢 セトリ受付中' : '🔴 セトリ受付終了'} (〜${formatDeadline(ev.setlistDeadline)})</span>` : '<span style="color:var(--text-muted)">セトリ期限: なし</span>'}
               ${!isSetlistOpen(ev) && ev.setlistOverrides && ev.setlistOverrides.length ? (() => { const active = ev.setlistOverrides.filter(o => !o.deadline || new Date(o.deadline) > new Date()); return active.length ? `<span class="override-badge">🔓 個別許可: ${active.length}名</span>` : ''; })() : ''}
+              ${hasSeparateProfileDeadline(ev) ? `<span style="font-weight:600;color:${isProfileOpen(ev) ? 'var(--accent-green)' : 'var(--accent-red)'}">${isProfileOpen(ev) ? '🟢 プロフィール受付中' : '🔴 プロフィール受付終了'} (〜${formatDeadline(ev.profileDeadline)})</span>` : (ev.setlistDeadline ? '<span style="color:var(--text-muted)">プロフィール期限: セトリと同じ</span>' : '')}
+              ${hasSeparateProfileDeadline(ev) && !isProfileOpen(ev) && hasActiveProfileOverrides(ev) ? `<span class="override-badge">🔓 プロフィール個別許可: ${ev.profileOverrides.filter(o => !o.deadline || new Date(o.deadline) > new Date()).length}名</span>` : ''}
             </div>
             ${ev.notes ? `<div class="mt-sm text-muted" style="font-size:0.82rem">${escHtml(ev.notes)}</div>` : ''}
           </div>
@@ -1244,6 +1260,14 @@
               if (isActive) return `<span class="override-badge">🔓 変更許可中 〜${formatDeadline(ov.deadline)}</span><button class="override-btn active" onclick="event.stopPropagation();revokeSetlistOverride(${jsArg(p.id)})" title="変更許可を取り消す">取消</button>`;
               if (isExpired) return `<span class="override-badge expired">期限切れ</span><button class="override-btn" onclick="event.stopPropagation();showOverrideModal(${jsArg(p.id)},${jsArg(p.name)})" title="セトリ変更を許可">🔓 変更許可</button>`;
               return `<button class="override-btn" onclick="event.stopPropagation();showOverrideModal(${jsArg(p.id)},${jsArg(p.name)})" title="セトリ変更を許可">🔓 変更許可</button>`;
+            })() : ''}
+            ${(hasSeparateProfileDeadline(ev) && !isProfileOpen(ev)) ? (() => {
+              const ov = getProfileOverride(ev, p.id);
+              const isActive = ov && (!ov.deadline || new Date(ov.deadline) > new Date());
+              const isExpired = ov && ov.deadline && new Date(ov.deadline) <= new Date();
+              if (isActive) return `<span class="override-badge">👤 プロフ許可中 ${ov.deadline ? '〜' + formatDeadline(ov.deadline) : '(期限なし)'}</span><button class="override-btn active" onclick="event.stopPropagation();revokeSetlistOverride(${jsArg(p.id)},'profile')" title="プロフィール変更許可を取り消す">取消</button>`;
+              if (isExpired) return `<span class="override-badge expired">プロフ期限切れ</span><button class="override-btn" onclick="event.stopPropagation();showOverrideModal(${jsArg(p.id)},${jsArg(p.name)},'profile')" title="プロフィール変更を許可">👤 プロフ許可</button>`;
+              return `<button class="override-btn" onclick="event.stopPropagation();showOverrideModal(${jsArg(p.id)},${jsArg(p.name)},'profile')" title="プロフィール変更を許可">👤 プロフ許可</button>`;
             })() : ''}
             <button class="performer-detail-toggle" onclick="event.stopPropagation();togglePerformerDetail(${jsArg(p.id)})">▼ 詳細</button>
             <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();window.open(${jsArg('input.html?event=' + encodeURIComponent(currentEventId) + '&performer=' + encodeURIComponent(p.id))},'_blank','noopener')">フォーム</button>
@@ -1291,8 +1315,11 @@
 
         function delPerformer(id) { if (!confirm('削除しますか？')) return; db.deletePerformer(currentEventId, id); renderEventDetail(); }
 
-        // === SETLIST OVERRIDE (個別セトリ変更許可) ===
-        function showOverrideModal(performerId, performerName) {
+        // === SETLIST / PROFILE OVERRIDE (個別変更許可) ===
+        // kind: 'setlist'（曲目・技術リクエスト・写真掲載） | 'profile'（プロフィール）
+        function showOverrideModal(performerId, performerName, kind) {
+            const isProfile = kind === 'profile';
+            const label = isProfile ? 'プロフィール' : 'セトリ';
             // デフォルトの期限を3日後に設定
             const defaultDeadline = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
             const defaultVal = defaultDeadline.getFullYear() + '-'
@@ -1302,17 +1329,17 @@
               + defaultDeadline.getMinutes().toString().padStart(2,'0');
             const html = `
               <div style="text-align:center;padding:var(--space-lg)">
-                <div style="font-size:1.5rem;margin-bottom:var(--space-sm)">🔓</div>
-                <h3 style="margin-bottom:var(--space-xs)">${escHtml(performerName)} にセトリ変更を許可</h3>
-                <p class="text-muted" style="font-size:0.85rem;margin-bottom:var(--space-xl)">受付期限後でもセットリストの変更が可能になります</p>
+                <div style="font-size:1.5rem;margin-bottom:var(--space-sm)">${isProfile ? '👤' : '🔓'}</div>
+                <h3 style="margin-bottom:var(--space-xs)">${escHtml(performerName)} に${label}変更を許可</h3>
+                <p class="text-muted" style="font-size:0.85rem;margin-bottom:var(--space-xl)">${isProfile ? 'プロフィール受付期限後でもプロフィール（出演者名・Discord・X・サイリウムカラー・パーカー・アイコン素材）の変更が可能になります' : '受付期限後でもセットリスト（曲目・技術リクエスト・写真掲載）の変更が可能になります' + (hasSeparateProfileDeadline(db.getEvent(currentEventId)) ? '<br>※プロフィールは別期限のため対象外です（「👤 プロフ許可」から許可できます）' : '<br>※プロフィール期限をセトリと分けていないため、プロフィールも変更可能になります')}</p>
                 <div class="form-group" style="max-width:300px;margin:0 auto var(--space-lg)">
                   <label class="form-label">変更許可の期限</label>
                   <input type="datetime-local" class="form-input" id="overrideDeadlineInput" value="${defaultVal}">
-                  <p class="text-muted" style="font-size:0.72rem;margin-top:4px">この日時を過ぎると再び変更不可になります</p>
+                  <p class="text-muted" style="font-size:0.72rem;margin-top:4px">この日時を過ぎると再び変更不可になります（空欄で期限なし）</p>
                 </div>
                 <div class="flex gap-sm justify-center">
                   <button class="btn btn-ghost" onclick="closeModal('overrideModal')">キャンセル</button>
-                  <button class="btn btn-primary" onclick="applySetlistOverride(${jsArg(performerId)})">許可する</button>
+                  <button class="btn btn-primary" onclick="applySetlistOverride(${jsArg(performerId)},${jsArg(isProfile ? 'profile' : 'setlist')})">許可する</button>
                 </div>
               </div>`;
             // Create or reuse modal
@@ -1328,26 +1355,33 @@
             openModal('overrideModal');
         }
 
-        function applySetlistOverride(performerId) {
+        function applySetlistOverride(performerId, kind) {
             const ev = db.getEvent(currentEventId);
             if (!ev) return;
-            if (!ev.setlistOverrides) ev.setlistOverrides = [];
+            const key = kind === 'profile' ? 'profileOverrides' : 'setlistOverrides';
+            if (!Array.isArray(ev[key])) ev[key] = [];
             const deadline = document.getElementById('overrideDeadlineInput').value;
+            if (deadline && new Date(deadline) <= new Date()) {
+                showToast('変更許可の期限が過去の日時になっています', 'error');
+                return;
+            }
             // Remove existing override for this performer
-            ev.setlistOverrides = ev.setlistOverrides.filter(o => o.performerId !== performerId);
-            ev.setlistOverrides.push({ performerId, deadline });
+            ev[key] = ev[key].filter(o => o.performerId !== performerId);
+            ev[key].push({ performerId, deadline });
             db.saveEvent(ev);
             closeModal('overrideModal');
             renderEventDetail();
-            showToast('セトリ変更を許可しました', 'success');
+            showToast(kind === 'profile' ? 'プロフィール変更を許可しました' : 'セトリ変更を許可しました', 'success');
         }
 
-        function revokeSetlistOverride(performerId) {
-            if (!confirm('セトリ変更許可を取り消しますか？')) return;
+        function revokeSetlistOverride(performerId, kind) {
+            const isProfile = kind === 'profile';
+            if (!confirm(isProfile ? 'プロフィール変更許可を取り消しますか？' : 'セトリ変更許可を取り消しますか？')) return;
             const ev = db.getEvent(currentEventId);
             if (!ev) return;
-            if (!ev.setlistOverrides) return;
-            ev.setlistOverrides = ev.setlistOverrides.filter(o => o.performerId !== performerId);
+            const key = isProfile ? 'profileOverrides' : 'setlistOverrides';
+            if (!Array.isArray(ev[key])) return;
+            ev[key] = ev[key].filter(o => o.performerId !== performerId);
             db.saveEvent(ev);
             renderEventDetail();
             showToast('変更許可を取り消しました', 'info');

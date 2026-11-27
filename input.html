@@ -151,6 +151,61 @@
             color: var(--text-secondary);
         }
 
+        /* 個別許可中（黄色） */
+        .deadline-closed-banner.is-override {
+            background: rgba(251, 191, 36, 0.12);
+            border-color: rgba(251, 191, 36, 0.3);
+        }
+
+        .deadline-closed-banner.is-override .banner-title {
+            color: #d97706;
+        }
+
+        /* セクション内の小さめバナー */
+        .deadline-closed-banner.compact {
+            padding: var(--space-md) var(--space-lg);
+            margin-bottom: var(--space-md);
+        }
+
+        .deadline-closed-banner.compact .banner-icon {
+            font-size: 1.4rem;
+            margin-bottom: 2px;
+        }
+
+        .deadline-closed-banner.compact .banner-title {
+            font-size: 0.98rem;
+        }
+
+        .deadline-note {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin: calc(var(--space-md) * -1) 0 var(--space-md);
+        }
+
+        .deadline-note:empty {
+            display: none;
+        }
+
+        /* セクション単位のロック（fieldset disabled で再描画される曲欄もまとめて無効化） */
+        .lock-fieldset {
+            border: 0;
+            padding: 0;
+            margin: 0;
+            min-width: 0;
+        }
+
+        .lock-fieldset:disabled > * {
+            opacity: 0.5;
+        }
+
+        .lock-fieldset:disabled .add-song-btn {
+            cursor: not-allowed;
+        }
+
+        #profileCard .is-locked {
+            opacity: 0.5;
+        }
+
         /* Dark theme overrides */
         [data-theme="dark"] .save-bar {
             background: rgba(17, 17, 17, 0.95);
@@ -180,9 +235,12 @@
                     <h2 id="pageTitle">セットリスト入力</h2>
                     <p class="text-muted mt-sm" id="pageSubtitle">出演者情報とセットリストを入力してください</p>
                 </div>
-                <!-- Profile -->
-                <div class="glass-card mb-lg">
+                <div id="topBanner"></div>
+                <!-- Profile（プロフィール受付期限で管理） -->
+                <div class="glass-card mb-lg" id="profileCard">
                     <h3 class="mb-lg" style="font-size:1.1rem">プロフィール</h3>
+                    <div id="profileBanner"></div>
+                    <p class="deadline-note" id="profileDeadlineNote"></p>
                     <div class="form-group"><label class="form-label">出演者名 <span class="required">*</span></label>
                         <input type="text" class="form-input" id="inputName" placeholder="ステージネーム">
                     </div>
@@ -216,8 +274,12 @@
                     <div class="form-group"><label class="form-label">フライヤー アイコン素材URL</label><input type="text"
                             class="form-input" id="inputIcon" placeholder="GigaFileなどのURL"></div>
                 </div>
+                <!-- ここから下（曲目・技術リクエスト・写真掲載）はセトリ受付期限で管理 -->
+                <div id="setlistBanner"></div>
+                <fieldset class="lock-fieldset" id="setlistFieldset">
                 <!-- Songs -->
                 <div class="section-divider">セットリスト</div>
+                <p class="deadline-note" id="setlistDeadlineNote" style="text-align:center"></p>
                 <div id="songContainer"></div>
                 <button class="add-song-btn mt-md" onclick="addSong()">+ 曲を追加する</button>
                 <!-- Tech -->
@@ -242,6 +304,7 @@
                             placeholder="例: 完全に顔が写っていなければOK / 横顔までなら大丈夫"></textarea>
                     </div>
                 </div>
+                </fieldset>
                 <!-- Preview -->
                 <div class="preview-card">
                     <h4>入力プレビュー</h4>
@@ -258,70 +321,148 @@
     <script src="js/data.js"></script>
     <script>
         let eventId = null, performerId = null, songs = [], isNewMode = false;
+        let deadlineState = null; // 直近に画面へ反映した { profileOpen, setlistOpen }
+        const SAVE_BAR_HTML = document.querySelector('.save-bar').innerHTML;
         document.addEventListener('DOMContentLoaded', () => { db.init().then(() => {
             eventId = getParam('event'); performerId = getParam('performer');
             isNewMode = getParam('new') === 'true';
             if (isNewMode && eventId) {
                 // New performer mode — don't load existing data, just set up blank form
+                performerId = null;
                 const ev = db.getEvent(eventId);
                 if (ev) document.getElementById('pageSubtitle').textContent = ev.title || '';
                 document.getElementById('backBtn').href = `performer.html?event=${eventId}`;
-                checkDeadline();
                 addSong(true);
             } else if (eventId && performerId) {
                 loadExistingData();
-                checkDeadline();
             } else {
                 addSong(true);
             }
+            applyDeadlineState(false);
             document.getElementById('inputColor').addEventListener('input', e => document.getElementById('inputColorText').value = e.target.value);
             document.addEventListener('input', () => updatePreview());
+            // 入力中に期限を迎えた / 管理者が個別許可を出した場合も画面に反映
+            setInterval(() => applyDeadlineState(true), 30 * 1000);
+            db.onChange(() => applyDeadlineState(true));
         }); });
 
-        function checkDeadline() {
-            if (!eventId) return;
-            const ev = db.getEvent(eventId);
-            if (!ev || isSetlistOpen(ev)) return;
-            // 個別許可チェック
-            if (performerId && isSetlistOpenFor(ev, performerId)) {
-                // 個別許可されている — 許可バナーを表示
-                const override = getSetlistOverride(ev, performerId);
-                const banner = document.createElement('div');
-                banner.className = 'deadline-closed-banner';
-                banner.style.background = 'rgba(251, 191, 36, 0.12)';
-                banner.style.borderColor = 'rgba(251, 191, 36, 0.3)';
-                banner.innerHTML = `
-                    <div class="banner-icon">🔓</div>
-                    <div class="banner-title" style="color:#d97706">管理者によりセトリ変更が許可されています</div>
-                    <div class="banner-desc">${override && override.deadline ? `変更期限: ${formatDeadline(override.deadline)}` : '期限なし'}</div>
-                `;
-                const header = document.querySelector('.performer-header');
-                header.parentNode.insertBefore(banner, header.nextSibling);
-                return; // フォームは有効のまま
-            }
-            // 受付終了 — フォームを無効化
-            const banner = document.createElement('div');
-            banner.className = 'deadline-closed-banner';
-            banner.innerHTML = `
-                <div class="banner-icon">🔒</div>
-                <div class="banner-title">セトリ受付は終了しました</div>
-                <div class="banner-desc">受付期限: ${formatDeadline(ev.setlistDeadline)}<br>変更が必要な場合は主催者にお問い合わせください</div>
-            `;
-            const header = document.querySelector('.performer-header');
-            header.parentNode.insertBefore(banner, header.nextSibling);
-            // 全入力を無効化
-            document.querySelectorAll('.input-page input, .input-page select, .input-page textarea, .input-page button:not(#backBtn)').forEach(el => {
-                el.disabled = true;
-                el.style.opacity = '0.5';
+        // --- 受付期限（プロフィール / セトリ）の判定 ---
+        // プロフィール欄: プロフィール受付期限（未設定ならセトリ受付期限と同じ）
+        // 曲目・技術リクエスト・写真掲載: セトリ受付期限
+        function getDeadlineState() {
+            const ev = eventId ? db.getEvent(eventId) : null;
+            if (!ev) return { ev: null, separate: false, profileOpen: true, setlistOpen: true };
+            const pid = performerId || null;
+            return {
+                ev,
+                separate: hasSeparateProfileDeadline(ev),
+                profileOpen: isProfileOpenFor(ev, pid),
+                setlistOpen: isSetlistOpenFor(ev, pid)
+            };
+        }
+
+        // 新規登録でプロフィールが締切済みの場合は、本人確認に必要な「出演者名」「Discord」だけ入力可
+        function isIdentOnlyMode(st) {
+            return !!st.ev && !!eventId && !performerId && !st.profileOpen && st.setlistOpen;
+        }
+
+        function bannerHtml(cls, icon, title, desc) {
+            return `<div class="deadline-closed-banner ${cls}">
+                <div class="banner-icon">${icon}</div>
+                <div class="banner-title">${title}</div>
+                ${desc ? `<div class="banner-desc">${desc}</div>` : ''}
+            </div>`;
+        }
+
+        function applyDeadlineState(notify) {
+            const st = getDeadlineState();
+            const { ev, separate, profileOpen, setlistOpen } = st;
+            const identOnly = isIdentOnlyMode(st);
+            const fmt = d => escHtml(formatDeadline(d) || '未設定');
+
+            // プロフィール欄のロック
+            document.querySelectorAll('#profileCard input, #profileCard select, #profileCard textarea').forEach(el => {
+                const isIdent = el.id === 'inputName' || el.id === 'inputDiscord';
+                const lock = !profileOpen && !(identOnly && isIdent);
+                el.disabled = lock;
+                el.classList.toggle('is-locked', lock);
             });
-            // 保存ボタンを無効化
-            const saveBar = document.querySelector('.save-bar');
-            if (saveBar) {
-                saveBar.innerHTML = '<span style="color:var(--accent-red);font-weight:600;font-size:0.9rem">🔒 受付期限を過ぎているため、保存できません</span>';
+            // セトリ以降（曲目・技術リクエスト・写真掲載）のロック
+            document.getElementById('setlistFieldset').disabled = !setlistOpen;
+
+            const top = [], prof = [], setl = [];
+            let profileNote = '', setlistNote = '';
+            if (ev) {
+                const pDl = getProfileDeadline(ev), sDl = ev.setlistDeadline;
+                if (!profileOpen && !setlistOpen) {
+                    top.push(bannerHtml('', '🔒',
+                        separate ? 'プロフィール・セトリの受付は終了しました' : 'セトリ受付は終了しました',
+                        (separate ? `プロフィール受付期限: ${fmt(pDl)}<br>セトリ受付期限: ${fmt(sDl)}` : `受付期限: ${fmt(sDl)}`) +
+                        '<br>変更が必要な場合は主催者にお問い合わせください'));
+                } else {
+                    // セトリ側
+                    if (!isSetlistOpen(ev)) {
+                        if (setlistOpen) {
+                            const ov = getSetlistOverride(ev, performerId);
+                            const b = bannerHtml(separate ? 'is-override compact' : 'is-override', '🔓', '管理者によりセトリ変更が許可されています',
+                                ov && ov.deadline ? `変更期限: ${fmt(ov.deadline)}` : '期限なし');
+                            (separate ? setl : top).push(b);
+                        } else {
+                            setl.push(bannerHtml('compact', '🔒', 'セットリスト・技術リクエスト・写真掲載の受付は終了しました',
+                                `セトリ受付期限: ${fmt(sDl)}<br>プロフィールは引き続き編集・保存できます。セトリの変更が必要な場合は主催者にお問い合わせください`));
+                        }
+                    }
+                    // プロフィール側（期限を分けている場合のみ。分けていなければセトリと完全連動）
+                    if (separate && !isProfileOpen(ev)) {
+                        if (profileOpen) {
+                            const ov = getProfileOverride(ev, performerId);
+                            prof.push(bannerHtml('is-override compact', '🔓', '管理者によりプロフィール変更が許可されています',
+                                ov && ov.deadline ? `変更期限: ${fmt(ov.deadline)}` : '期限なし'));
+                        } else {
+                            prof.push(bannerHtml('compact', '🔒', 'プロフィールの受付は終了しました',
+                                `プロフィール受付期限: ${fmt(pDl)}<br>` + (identOnly
+                                    ? '新規登録のため「出演者名」「Discord ユーザー名」のみ入力できます。その他のプロフィールは主催者にお問い合わせください'
+                                    : 'セットリスト以降の項目は引き続き編集・保存できます。プロフィールの変更が必要な場合は主催者にお問い合わせください')));
+                        }
+                    }
+                }
+                // 受付中の期限案内
+                if (separate && profileOpen && isProfileOpen(ev)) {
+                    const earlier = !sDl || new Date(ev.profileDeadline) < new Date(sDl);
+                    profileNote = `📅 プロフィール受付期限: <strong>${fmt(ev.profileDeadline)}</strong>` +
+                        (earlier ? '<br>フライヤー・告知画像の作成に使用するため、セトリより先にプロフィールだけでも保存してください' : '');
+                }
+                if (setlistOpen && isSetlistOpen(ev) && sDl) {
+                    setlistNote = `📅 ${separate ? 'セトリ' : ''}受付期限: <strong>${fmt(sDl)}</strong>`;
+                }
             }
-            // 曲追加ボタンも無効化
-            const addBtn = document.querySelector('.add-song-btn');
-            if (addBtn) { addBtn.disabled = true; addBtn.style.opacity = '0.5'; }
+            document.getElementById('topBanner').innerHTML = top.join('');
+            document.getElementById('profileBanner').innerHTML = prof.join('');
+            document.getElementById('setlistBanner').innerHTML = setl.join('');
+            document.getElementById('profileDeadlineNote').innerHTML = profileNote;
+            document.getElementById('setlistDeadlineNote').innerHTML = setlistNote;
+
+            // 保存バー
+            const saveBar = document.querySelector('.save-bar');
+            const allLocked = !!ev && !profileOpen && !setlistOpen;
+            if (allLocked && saveBar.dataset.locked !== '1') {
+                saveBar.innerHTML = '<span style="color:var(--accent-red);font-weight:600;font-size:0.9rem">🔒 受付期限を過ぎているため、保存できません</span>';
+                saveBar.dataset.locked = '1';
+            } else if (!allLocked && saveBar.dataset.locked === '1') {
+                saveBar.innerHTML = SAVE_BAR_HTML;
+                saveBar.dataset.locked = '';
+            }
+
+            // 表示中に状態が変わったら知らせる
+            const prev = deadlineState;
+            if (notify && prev) {
+                if (prev.profileOpen && !profileOpen) showToast('プロフィールの受付期限を過ぎたため、プロフィール欄はロックされました', 'error');
+                if (prev.setlistOpen && !setlistOpen) showToast('セトリの受付期限を過ぎたため、セトリ以降の欄はロックされました', 'error');
+                if (!prev.profileOpen && profileOpen) showToast('プロフィールが編集できるようになりました', 'success');
+                if (!prev.setlistOpen && setlistOpen) showToast('セトリが編集できるようになりました', 'success');
+            }
+            deadlineState = { profileOpen, setlistOpen };
+            return st;
         }
 
         function loadExistingData() {
@@ -339,7 +480,8 @@
             document.getElementById('inputTech').value = p.techRequests || '';
             document.getElementById('inputPhotoPermission').checked = p.photoPermission === 'ok';
             document.getElementById('inputPhotoNote').value = p.photoNote || '';
-            songs = p.songs.length ? p.songs : [createSong()];
+            // DBのオブジェクトを直接書き換えないようコピーして編集（セトリ締切時に未保存の曲編集が混入するのを防ぐ）
+            songs = p.songs.length ? JSON.parse(JSON.stringify(p.songs)) : [createSong()];
             renderSongs(); updatePreview();
         }
 
@@ -394,6 +536,7 @@
         }
 
         function onSI(el) {
+            if (document.getElementById('setlistFieldset').disabled) return; // セトリ締切中は編集を受け付けない
             const i = parseInt(el.dataset.song), f = el.dataset.field;
             if (!songs[i]) return;
             songs[i][f] = f === 'duration' ? parseDuration(el.value) : f === 'micCount' ? parseInt(el.value) || 0 : el.value;
@@ -426,17 +569,21 @@
         ${songs.filter(s => s.title).map((s, i) => `<div class="preview-song"><span class="num">${i + 1}</span><span style="flex:1">${escHtml(s.title)}</span><span class="badge ${s.type === 'acoustic' ? 'badge-green' : 'badge-blue'}" style="font-size:0.65rem">${s.type === 'acoustic' ? '弾き語り' : 'オケ'}</span>${(s.micCount || 0) > 0 ? `<span style="font-size:0.72rem;color:var(--text-muted)">🎤${s.micCount}</span>` : ''}${s.duration ? `<span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted)">${formatDuration(s.duration)}</span>` : ''}</div>`).join('') || '<p class="text-muted" style="font-size:0.85rem">曲を入力してください</p>'}`;
         }
 
-        function saveInput() {
-            // 期限チェック
-            if (eventId) {
-                const ev = db.getEvent(eventId);
-                if (ev && !isSetlistOpenFor(ev, performerId)) {
-                    showToast('セトリ受付は終了しました', 'error');
-                    return;
-                }
-            }
-            const name = document.getElementById('inputName').value.trim();
-            if (!name) { showToast('出演者名を入力してください', 'error'); return; }
+        // プロフィール欄（プロフィール受付期限で管理）
+        function collectProfileData(name) {
+            const colorTextEl = document.getElementById('inputColorText');
+            return {
+                name,
+                discord: document.getElementById('inputDiscord').value.trim(),
+                twitter: document.getElementById('inputTwitter').value.trim(),
+                cyalumeColor: colorTextEl ? colorTextEl.value.trim() : '',
+                iconUrl: document.getElementById('inputIcon').value.trim(),
+                hoodie: document.getElementById('inputHoodie').value
+            };
+        }
+
+        // 曲目・技術リクエスト・写真掲載（セトリ受付期限で管理）
+        function collectSetlistData() {
             document.querySelectorAll('[data-song]').forEach(el => {
                 const i = parseInt(el.dataset.song), f = el.dataset.field;
                 if (!songs[i] || !f) return;
@@ -474,29 +621,60 @@
                 return s;
             });
             const finalSongs = validSongs.length ? validSongs : [createSong()];
-            const colorTextEl = document.getElementById('inputColorText');
-            const cyalumeColor = colorTextEl ? colorTextEl.value.trim() : '';
-            const data = {
-                name, discord: document.getElementById('inputDiscord').value.trim(),
-                twitter: document.getElementById('inputTwitter').value.trim(),
-                cyalumeColor: cyalumeColor,
-                iconUrl: document.getElementById('inputIcon').value.trim(),
-                hoodie: document.getElementById('inputHoodie').value,
+            return {
                 techRequests: document.getElementById('inputTech').value.trim(),
                 photoPermission: document.getElementById('inputPhotoPermission').checked ? 'ok' : 'none',
                 photoNote: document.getElementById('inputPhotoNote').value.trim(),
                 songs: finalSongs
             };
+        }
+
+        function saveInput() {
+            // 期限チェック（プロフィールとセトリを別々に判定）
+            const prev = deadlineState;
+            const st = getDeadlineState();
+            if (st.ev && !st.profileOpen && !st.setlistOpen) {
+                applyDeadlineState(false);
+                showToast('受付期限を過ぎているため保存できません', 'error');
+                return;
+            }
+            // 画面を開いた後に期限を迎えた項目
+            const lostProfile = !!(prev && prev.profileOpen && !st.profileOpen);
+            const lostSetlist = !!(prev && prev.setlistOpen && !st.setlistOpen);
+            if (lostProfile || lostSetlist) applyDeadlineState(false);
+
+            const isNewPerformer = !!eventId && !performerId;
+            const identOnly = isNewPerformer && !st.profileOpen;
+            const name = document.getElementById('inputName').value.trim();
+            if ((st.profileOpen || isNewPerformer) && !name) { showToast('出演者名を入力してください', 'error'); return; }
+
+            const profileData = st.profileOpen ? collectProfileData(name)
+                : identOnly ? { name, discord: document.getElementById('inputDiscord').value.trim() }
+                : {};
+            const setlistData = st.setlistOpen ? collectSetlistData() : {};
+            const data = { ...profileData, ...setlistData };
+
+            const notes = [];
+            if (lostProfile) notes.push(identOnly ? 'プロフィールは受付期限を過ぎたため、出演者名・Discord以外は保存されませんでした' : 'プロフィールは受付期限を過ぎたため保存されませんでした');
+            if (lostSetlist) notes.push('セトリ・技術リクエスト・写真掲載は受付期限を過ぎたため保存されませんでした');
+            const done = (msg) => {
+                applyDeadlineState(false);
+                if (notes.length) showToast(`${msg}（${notes.join(' / ')}）`, 'info');
+                else showToast(msg, 'success');
+            };
+
             if (eventId && performerId) {
-                // Existing performer — update
+                // Existing performer — update（受付中の項目だけ上書き）
                 const ex = db.getPerformer(eventId, performerId);
                 if (ex) {
                     Object.assign(ex, data);
                     db.updatePerformer(eventId, ex);
-                    songs = ex.songs;
-                    renderSongs();
+                    if (st.setlistOpen) {
+                        songs = JSON.parse(JSON.stringify(ex.songs));
+                        renderSongs();
+                    }
                     updatePreview();
-                    showToast('保存しました', 'success');
+                    done('保存しました');
                     return;
                 } else {
                     showToast('出演者データが見つかりませんでした。ページを再読み込みしてください。', 'error');
@@ -521,20 +699,28 @@
                         `✅ 同じ${by}の出演者「${match.name}」が既に登録されています。\n` +
                         '（Discordの #出演者登録 から登録済みの可能性があります）\n\n' +
                         `「OK」→「${match.name}」のデータに今回の入力内容を保存します（重複しません）\n` +
-                        (exSongs > 0 ? `　※ 登録済みのセトリ（${exSongs}曲）は今回の入力内容で上書きされます\n` : '') +
+                        (st.setlistOpen && exSongs > 0 ? `　※ 登録済みのセトリ（${exSongs}曲）は今回の入力内容で上書きされます\n` : '') +
+                        (!st.profileOpen ? '　※ プロフィールの受付は終了しているため、登録済みのプロフィールは変更されません（セトリのみ保存）\n' : '') +
+                        (!st.setlistOpen ? '　※ セトリの受付は終了しているため、プロフィールのみ保存されます\n' : '') +
                         '「キャンセル」→ 保存を中止します\n\n' +
                         '既存のデータに保存しますか？'
                     );
                     if (!merge) { showToast('保存を中止しました。一覧から自分の名前を選んで編集してください', 'info'); return; }
                     const ex = db.getPerformer(eventId, match.id);
                     if (!ex) { showToast('出演者データが見つかりませんでした。ページを再読み込みしてください。', 'error'); return; }
-                    Object.assign(ex, data, { discord: data.discord || ex.discord });
+                    if (st.profileOpen) {
+                        Object.assign(ex, data, { discord: data.discord || ex.discord });
+                    } else {
+                        // プロフィール締切後: 既存の名前・プロフィールは変えず、未登録の Discord だけ補完
+                        Object.assign(ex, setlistData, { discord: ex.discord || data.discord || '' });
+                    }
                     delete ex.createdBy;
                     db.updatePerformer(eventId, ex);
                     performerId = ex.id;
                     isNewMode = false;
-                    setParams({ event: eventId, performer: performerId });
-                    showToast(`「${ex.name}」として保存しました（Discord登録と統合済み）`, 'success');
+                    setParams({ event: eventId, performer: performerId, new: null });
+                    loadExistingData(); // 統合後の内容（既存プロフィール含む）を表示
+                    done(`「${ex.name}」として保存しました（Discord登録と統合済み）`);
                     return;
                 }
 
@@ -555,8 +741,8 @@
                 db.addPerformer(eventId, p);
                 performerId = p.id;
                 isNewMode = false;
-                setParams({ event: eventId, performer: performerId });
-                showToast('新しい出演者として登録しました！', 'success');
+                setParams({ event: eventId, performer: performerId, new: null });
+                done('新しい出演者として登録しました！');
                 return;
             }
             if (!eventId) {

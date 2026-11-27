@@ -236,6 +236,8 @@ function createEvent(overrides = {}) {
     startTime: '17:00',
     setlistDeadline: '',      // セトリ受付期限 (ISO datetime-local 形式)
     setlistOverrides: [],     // 個別セトリ変更許可 [{ performerId, deadline }]
+    profileDeadline: '',      // プロフィール受付期限（空ならセトリ受付期限と同じ）
+    profileOverrides: [],     // 個別プロフィール変更許可 [{ performerId, deadline }]
     schedule: {
       venueEntry: '',         // 会場入り
       rehearsalStart: '',     // リハ開始
@@ -378,6 +380,7 @@ class SmileRTDatabase {
     if (!Array.isArray(e.specialSlots)) e.specialSlots = e.specialSlots ? Object.values(e.specialSlots) : [];
     if (!Array.isArray(e.timetableOrder)) e.timetableOrder = e.timetableOrder ? Object.values(e.timetableOrder) : [];
     if (!Array.isArray(e.setlistOverrides)) e.setlistOverrides = e.setlistOverrides ? Object.values(e.setlistOverrides) : [];
+    if (!Array.isArray(e.profileOverrides)) e.profileOverrides = e.profileOverrides ? Object.values(e.profileOverrides) : [];
     e.performers.forEach(p => {
       if (!Array.isArray(p.songs)) p.songs = p.songs ? Object.values(p.songs) : [];
       // Migrate legacy 'cue' field to 'cueNote' (one-time migration)
@@ -495,6 +498,9 @@ class SmileRTDatabase {
     if (!event) return;
     const deletedPerformer = event.performers.find(p => p.id === performerId);
     event.performers = event.performers.filter(p => p.id !== performerId);
+    // 個別許可（セトリ・プロフィール）も掃除
+    if (Array.isArray(event.setlistOverrides)) event.setlistOverrides = event.setlistOverrides.filter(o => o && o.performerId !== performerId);
+    if (Array.isArray(event.profileOverrides)) event.profileOverrides = event.profileOverrides.filter(o => o && o.performerId !== performerId);
     this.saveEvent(event);
     // Discord notification for deleted performer
     if (deletedPerformer && deletedPerformer.name) {
@@ -1084,6 +1090,58 @@ function hasActiveOverrides(event) {
 function getSetlistOverride(event, performerId) {
   if (!event || !event.setlistOverrides) return null;
   return event.setlistOverrides.find(o => o.performerId === performerId) || null;
+}
+
+// --- Profile Deadline Helper ---
+// プロフィール（出演者名・Discord・X・サイリウムカラー・パーカー・アイコン素材）専用の受付期限。
+// profileDeadline が空のイベントは「セトリ受付期限と同じ」扱い（従来どおりの挙動・既存データ互換）。
+function hasSeparateProfileDeadline(event) {
+  return !!(event && event.profileDeadline && event.profileDeadline !== event.setlistDeadline);
+}
+
+// 実際に適用されるプロフィール期限（個別期限がなければセトリ期限）
+function getProfileDeadline(event) {
+  if (!event) return '';
+  return event.profileDeadline || event.setlistDeadline || '';
+}
+
+function _isOverrideActive(o) {
+  return !!o && (!o.deadline || new Date(o.deadline) > new Date());
+}
+
+// プロフィールが全体として受付中か
+function isProfileOpen(event) {
+  if (!event) return true;
+  if (!hasSeparateProfileDeadline(event)) return isSetlistOpen(event);
+  return new Date(event.profileDeadline) > new Date();
+}
+
+// 個別の出演者についてプロフィールが編集可能か（全体期限 or 個別プロフィール許可）
+function isProfileOpenFor(event, performerId) {
+  if (!event) return true;
+  // 期限を分けていない場合はセトリと完全に連動（セトリの個別許可もプロフィールに効く＝従来どおり）
+  if (!hasSeparateProfileDeadline(event)) return isSetlistOpenFor(event, performerId);
+  if (isProfileOpen(event)) return true;
+  if (!performerId) return false;
+  return _isOverrideActive(getProfileOverride(event, performerId));
+}
+
+function getProfileOverride(event, performerId) {
+  if (!event || !Array.isArray(event.profileOverrides)) return null;
+  return event.profileOverrides.find(o => o.performerId === performerId) || null;
+}
+
+function hasActiveProfileOverrides(event) {
+  if (!hasSeparateProfileDeadline(event) || !Array.isArray(event.profileOverrides)) return false;
+  return event.profileOverrides.some(_isOverrideActive);
+}
+
+// 出演者ポータルでイベント/出演者を選べるか（プロフィール・セトリのどちらかが入力可能なら可）
+function isAnyInputOpen(event) {
+  return isSetlistOpen(event) || isProfileOpen(event) || hasActiveOverrides(event) || hasActiveProfileOverrides(event);
+}
+function isAnyInputOpenFor(event, performerId) {
+  return isSetlistOpenFor(event, performerId) || isProfileOpenFor(event, performerId);
 }
 
 // Format deadline for display

@@ -76,7 +76,40 @@ async function checkDeadlines(client) {
         }, `override_${override.performerId}_`);
       }
     }
+
+    // --- プロフィール受付期限（セトリと別に設定されている場合のみ） ---
+    if (hasSeparateProfileDeadline(event)) {
+      const profileDeadline = new Date(event.profileDeadline);
+      if (profileDeadline > now) {
+        const hoursLeft = (profileDeadline - now) / (1000 * 60 * 60);
+        await processReminders(client, event, hoursLeft, event.id, async (timeText) => {
+          await sendReminder(client, event, timeText, 'profile');
+        }, 'profile_');
+      }
+
+      for (const override of event.profileOverrides || []) {
+        if (!override.deadline || !override.performerId) continue;
+        const overrideDeadline = new Date(override.deadline);
+        if (overrideDeadline <= now) continue;
+
+        const hoursLeft = (overrideDeadline - now) / (1000 * 60 * 60);
+        const performer = event.performers.find(p => p.id === override.performerId);
+        if (!performer) continue;
+
+        await processReminders(client, event, hoursLeft, event.id, async (timeText) => {
+          await sendOverrideReminder(client, event, performer, override, `個別${timeText}`, 'profile');
+        }, `profile_override_${override.performerId}_`);
+      }
+    }
   }
+}
+
+/**
+ * プロフィール受付期限がセトリと別に設定されているか
+ * （空 or セトリ期限と同じなら、プロフィールはセトリ期限で管理＝従来どおり）
+ */
+function hasSeparateProfileDeadline(event) {
+  return !!(event && event.profileDeadline && event.profileDeadline !== event.setlistDeadline);
 }
 
 /**
@@ -123,8 +156,10 @@ function getMatchedHours(hoursLeft) {
 
 /**
  * Send a reminder for an event (global deadline)
+ * @param {'setlist'|'profile'} kind - セトリ期限 or プロフィール期限
  */
-async function sendReminder(client, event, timeText) {
+async function sendReminder(client, event, timeText, kind = 'setlist') {
+  const isProfile = kind === 'profile';
   const remindChannel = client.channels.cache.get(config.channels.remind);
   if (!remindChannel) {
     console.error('❌ リマインドチャンネルが見つかりません');
@@ -148,26 +183,30 @@ async function sendReminder(client, event, timeText) {
     }
   }
 
-  const deadlineText = event.setlistDeadline
-    ? formatDeadline(event.setlistDeadline)
-    : '未設定';
+  const deadlineText = formatDeadline(isProfile ? event.profileDeadline : event.setlistDeadline);
 
   const embed = new EmbedBuilder()
-    .setColor(0xFF6B6B)
-    .setTitle(`📢 セトリ提出リマインド`)
-    .setDescription(`**${event.title}**`)
+    .setColor(isProfile ? 0x7CB9CC : 0xFF6B6B)
+    .setTitle(isProfile ? `👤 プロフィール提出リマインド` : `📢 セトリ提出リマインド`)
+    .setDescription(isProfile
+      ? `**${event.title}**\nフライヤー・告知画像の作成に使うため、**プロフィール**（出演者名・X・サイリウムカラー・パーカーサイズ・アイコン素材）を先に提出してください。\nセトリが未定でも、プロフィールだけ保存できます。`
+      : `**${event.title}**`)
     .addFields(
-      { name: '⏰ ' + timeText, value: `📅 期限: **${deadlineText}**` },
+      { name: '⏰ ' + timeText, value: `📅 ${isProfile ? 'プロフィール' : ''}期限: **${deadlineText}**` },
     );
+
+  if (isProfile && event.setlistDeadline) {
+    embed.addFields({ name: '🎵 セトリ（曲目・技術リクエスト・写真掲載）', value: `期限: **${formatDeadline(event.setlistDeadline)}**` });
+  }
 
   if (unregisteredLines.length > 0) {
     embed.addFields({
       name: '⚠ 未登録（通知が届いていない可能性あり）',
-      value: unregisteredLines.map(n => `・${n}`).join('\n'),
+      value: unregisteredLines.map(n => `・${n}`).join('\n').slice(0, 1024),
     });
   }
 
-  embed.setFooter({ text: 'セトリの提出をお願いします 🙏' });
+  embed.setFooter({ text: isProfile ? 'プロフィールの提出をお願いします 🙏' : 'セトリの提出をお願いします 🙏' });
   embed.setTimestamp();
 
   // Build message content with mentions (outside embed for notification)
@@ -184,7 +223,8 @@ async function sendReminder(client, event, timeText) {
 /**
  * Send a reminder for an individual performer override
  */
-async function sendOverrideReminder(client, event, performer, override, timeText) {
+async function sendOverrideReminder(client, event, performer, override, timeText, kind = 'setlist') {
+  const isProfile = kind === 'profile';
   const remindChannel = client.channels.cache.get(config.channels.remind);
   if (!remindChannel) return;
 
@@ -193,13 +233,13 @@ async function sendOverrideReminder(client, event, performer, override, timeText
   const deadlineText = formatDeadline(override.deadline);
 
   const embed = new EmbedBuilder()
-    .setColor(0xFFAA00)
-    .setTitle(`📢 個別セトリ提出リマインド`)
+    .setColor(isProfile ? 0x7CB9CC : 0xFFAA00)
+    .setTitle(isProfile ? `👤 個別プロフィール提出リマインド` : `📢 個別セトリ提出リマインド`)
     .setDescription(`**${event.title}** — ${performer.name}`)
     .addFields(
       { name: '⏰ ' + timeText, value: `📅 個別期限: **${deadlineText}**` },
     )
-    .setFooter({ text: 'セトリの提出・修正をお願いします 🙏' })
+    .setFooter({ text: isProfile ? 'プロフィールの提出・修正をお願いします 🙏' : 'セトリの提出・修正をお願いします 🙏' })
     .setTimestamp();
 
   const mentionText = mapping ? `<@${mapping.discordUserId}>` : `**${performer.name}** さん`;
@@ -257,4 +297,4 @@ function formatDeadline(deadlineStr) {
   return `${mm}/${dd}(${days[d.getDay()]}) ${hh}:${mi}`;
 }
 
-module.exports = { startReminderService, sendReminder };
+module.exports = { startReminderService, sendReminder, hasSeparateProfileDeadline };

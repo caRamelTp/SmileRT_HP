@@ -66,6 +66,11 @@ function normalizeEvent(e) {
   if (!Array.isArray(e.setlistOverrides)) {
     e.setlistOverrides = e.setlistOverrides ? Object.values(e.setlistOverrides) : [];
   }
+  if (!Array.isArray(e.profileOverrides)) {
+    e.profileOverrides = e.profileOverrides ? Object.values(e.profileOverrides) : [];
+  }
+  e.setlistOverrides = e.setlistOverrides.filter(Boolean);
+  e.profileOverrides = e.profileOverrides.filter(Boolean);
   e.performers = e.performers.filter(Boolean);
   e.performers.forEach(p => {
     if (!Array.isArray(p.songs)) {
@@ -293,6 +298,10 @@ async function removePerformerFromEvent(eventId, performerId) {
     if (ev.setlistOverrides) {
       const ov = Array.isArray(ev.setlistOverrides) ? ev.setlistOverrides : Object.values(ev.setlistOverrides);
       ev.setlistOverrides = ov.filter(o => o && o.performerId !== performerId);
+    }
+    if (ev.profileOverrides) {
+      const ov = Array.isArray(ev.profileOverrides) ? ev.profileOverrides : Object.values(ev.profileOverrides);
+      ev.profileOverrides = ov.filter(o => o && o.performerId !== performerId);
     }
   });
   if (!ok) return false;

@@ -55,6 +55,10 @@ module.exports = {
       const deadlineText = event.setlistDeadline
         ? formatDeadline(event.setlistDeadline)
         : '未設定';
+      // プロフィール受付期限がセトリと別に設定されていれば併記
+      const profileLine = (event.profileDeadline && event.profileDeadline !== event.setlistDeadline)
+        ? `👤 プロフィール提出期限: **${formatDeadline(event.profileDeadline)}**（フライヤー作成用・セトリ未定でも先に提出OK）\n`
+        : '';
 
       const performerCount = (event.performers || []).length;
 
@@ -64,6 +68,7 @@ module.exports = {
         .setDescription(
           '**方法①**: 下のボタンから **自分の名前** を押して登録\n' +
           '**方法②**: メンバー選択メニューから **サーバーメンバーを選択** して登録\n\n' +
+          profileLine +
           `⏰ セトリ提出期限: **${deadlineText}**\n\n` +
           '💡 ボタンを押すと登録 / もう一度押すと解除\n' +
           '🗑 間違えた場合は一番下の削除メニューから削除できます'

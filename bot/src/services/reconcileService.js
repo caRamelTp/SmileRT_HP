@@ -26,8 +26,13 @@ function hasContent(p) {
 }
 
 function isActiveEvent(ev) {
-  if (!ev.setlistDeadline) return false;
-  return new Date(ev.setlistDeadline).getTime() + 2 * 86400000 > Date.now(); // 期限+2日まで
+  // セトリ期限 or プロフィール期限のどちらかが「期限+2日」以内なら照合対象
+  const limits = [ev.setlistDeadline, ev.profileDeadline]
+    .filter(Boolean)
+    .map(d => new Date(d).getTime())
+    .filter(t => !isNaN(t));
+  if (limits.length === 0) return false;
+  return Math.max(...limits) + 2 * 86400000 > Date.now(); // 期限+2日まで
 }
 
 /**
@@ -153,10 +158,13 @@ async function reconcileEvent(client, guild, ev, memberCache) {
     const toDelete = list.filter(p => p.id !== keep.id && deletable.includes(p));
     if (toDelete.length === 0) continue;
 
-    // 個別期限が削除側にだけあれば引き継ぐ
+    // 個別期限が削除側にだけあれば引き継ぐ（セトリ・プロフィールそれぞれ）
     const overrides = ev.setlistOverrides || [];
     const moveOv = overrides.some(o => o.performerId === keep.id)
       ? null : overrides.find(o => toDelete.some(d => d.id === o.performerId));
+    const pOverrides = ev.profileOverrides || [];
+    const movePOv = pOverrides.some(o => o.performerId === keep.id)
+      ? null : pOverrides.find(o => toDelete.some(d => d.id === o.performerId));
 
     for (const d of toDelete) {
       await firebase.removePerformerFromEvent(ev.id, d.id);
@@ -170,11 +178,18 @@ async function reconcileEvent(client, guild, ev, memberCache) {
         linkedBy: 'auto-merge',
       });
     }
-    if (moveOv) {
+    if (moveOv || movePOv) {
       await firebase.mutateEvent(ev.id, e => {
-        const ov = Array.isArray(e.setlistOverrides) ? e.setlistOverrides : Object.values(e.setlistOverrides || {});
-        ov.push({ ...moveOv, performerId: keep.id });
-        e.setlistOverrides = ov;
+        if (moveOv) {
+          const ov = Array.isArray(e.setlistOverrides) ? e.setlistOverrides : Object.values(e.setlistOverrides || {});
+          ov.push({ ...moveOv, performerId: keep.id });
+          e.setlistOverrides = ov;
+        }
+        if (movePOv) {
+          const pov = Array.isArray(e.profileOverrides) ? e.profileOverrides : Object.values(e.profileOverrides || {});
+          pov.push({ ...movePOv, performerId: keep.id });
+          e.profileOverrides = pov;
+        }
       });
     }
     changed = true;

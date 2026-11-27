@@ -38,7 +38,9 @@ module.exports = {
       } else {
         const all = await firebase.getEvents();
         const now = Date.now();
-        events = all.filter(e => e.setlistDeadline && new Date(e.setlistDeadline) > now);
+        events = all.filter(e =>
+          (e.setlistDeadline && new Date(e.setlistDeadline) > now) ||
+          (e.profileDeadline && new Date(e.profileDeadline) > now));
         if (events.length === 0) return reply({ content: '📋 受付中（提出期限前）のイベントはありません。\n`/status event:イベント名` で個別に確認できます。' });
       }
 
@@ -74,31 +76,34 @@ async function buildEventStatusEmbed(event) {
   const total = performers.length;
 
   // Reminder schedule
-  let schedule = '期限未設定のためリマインドなし';
-  if (event.setlistDeadline) {
-    const dl = new Date(event.setlistDeadline).getTime();
-    const hoursLeft = (dl - Date.now()) / 3600000;
-    if (hoursLeft <= 0) {
-      schedule = '期限切れ（リマインド終了）';
-    } else {
-      const future = config.remindHours.filter(h => h < hoursLeft);
-      schedule = future.length
-        ? future.map(h => `・${labelHours(h)}前 → ${formatDeadline(new Date(dl - h * 3600000))}`).join('\n')
-        : 'これ以降のリマインドはありません';
-    }
-  }
+  const schedule = buildSchedule(event.setlistDeadline);
+  const separateProfile = !!(event.profileDeadline && event.profileDeadline !== event.setlistDeadline);
 
   let desc =
-    `⏰ 提出期限: **${formatDeadline(event.setlistDeadline)}**\n\n` +
+    (separateProfile ? `👤 プロフィール提出期限: **${formatDeadline(event.profileDeadline)}**\n` : '') +
+    `⏰ ${separateProfile ? 'セトリ' : ''}提出期限: **${formatDeadline(event.setlistDeadline)}**\n\n` +
     (lines.length ? lines.join('\n') : '出演者なし') +
     `\n\nDiscordリンク: **${registered}/${total}**\n\n` +
-    `🔔 **リマインド予定**\n${schedule}`;
+    (separateProfile ? `👤 **プロフィールのリマインド予定**\n${buildSchedule(event.profileDeadline)}\n\n` : '') +
+    `🔔 **${separateProfile ? 'セトリの' : ''}リマインド予定**\n${schedule}`;
   if (desc.length > 4000) desc = desc.slice(0, 3990) + '…';
 
   return new EmbedBuilder()
     .setColor(registered === total && total > 0 ? 0x00D4AA : 0xFFAA00)
     .setTitle(`📋 ${event.title}`)
     .setDescription(desc);
+}
+
+function buildSchedule(deadline) {
+  if (!deadline) return '期限未設定のためリマインドなし';
+  const dl = new Date(deadline).getTime();
+  if (isNaN(dl)) return '期限未設定のためリマインドなし';
+  const hoursLeft = (dl - Date.now()) / 3600000;
+  if (hoursLeft <= 0) return '期限切れ（リマインド終了）';
+  const future = config.remindHours.filter(h => h < hoursLeft);
+  return future.length
+    ? future.map(h => `・${labelHours(h)}前 → ${formatDeadline(new Date(dl - h * 3600000))}`).join('\n')
+    : 'これ以降のリマインドはありません';
 }
 
 function labelHours(h) {
