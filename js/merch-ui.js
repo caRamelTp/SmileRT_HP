@@ -20,7 +20,8 @@
   let currentSessionId = localStorage.getItem(MERCH_SESSION_KEY) || '';
   let currentStaffName = localStorage.getItem(MERCH_STAFF_KEY) || '';
   let scanMode = 'sell'; // 'sell' | 'inspect'
-  let subtotalItems = [];
+  let cartItems = []; // 未確定カート明細（お預かり確認後に一括決済）
+  let checkoutBusy = false;
 
   // Camera state
   let camStream = null;
@@ -50,10 +51,13 @@
   let selectedStyleId = 'qr_id';
   let qrBatchCounts = {};
 
-  // --- Toast ---
+  // --- Toast（連続操作時に画面を塞がないよう最大2件に制限） ---
   function showToast(msg, type = 'info') {
     const container = document.getElementById('toastContainer');
     if (!container) return;
+    while (container.children.length >= 2) {
+      container.firstElementChild.remove();
+    }
     const el = document.createElement('div');
     el.className = `toast ${type}`;
     el.textContent = msg;
@@ -62,7 +66,7 @@
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.2s';
       setTimeout(() => el.remove(), 220);
-    }, 2800);
+    }, 2400);
   }
 
   // --- Auth (admin.html とパスコード共有・物販中は16時間維持) ---
@@ -265,11 +269,62 @@
     }
   }
 
-  // --- Subtotal & Change Calculator ---
+  // --- Cart Evaluation, Subtotal & Change Calculator ---
+  function evaluateCart() {
+    const state = store.getState();
+    const variantSeen = {};
+    const evaluated = [];
+    let total = 0;
+    let hasInvalid = false;
+
+    for (const item of cartItems) {
+      const prod = state.products[item.productId];
+      const variant = prod && prod.variants && prod.variants[item.variantId];
+      const key = `${item.productId}::${item.variantId}`;
+      variantSeen[key] = (variantSeen[key] || 0) + 1;
+
+      let invalidReason = '';
+      let latestPrice = Number(item.price) || 0;
+
+      if (!prod || !variant) {
+        invalidReason = '商品削除済';
+      } else if (prod.archived) {
+        invalidReason = '販売停止中';
+      } else {
+        latestPrice = store.getVariantPrice(prod, variant);
+        if (item.qrCode && item.qrKind === 'unique') {
+          const qr = state.qrCodes[item.qrCode];
+          if (!qr) invalidReason = 'QR不明';
+          else if (qr.status === 'sold') invalidReason = '別レジ販売済';
+          else if (qr.status === 'void') invalidReason = '無効QR';
+        }
+        if (!invalidReason) {
+          const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
+          if (variantSeen[key] > avail) {
+            invalidReason = prod.type === 'random' ? '箱在庫不足' : '在庫不足';
+          }
+        }
+      }
+
+      if (invalidReason) hasInvalid = true;
+      total += latestPrice;
+      evaluated.push({ ...item, price: latestPrice, invalidReason });
+    }
+
+    return { evaluated, total, count: evaluated.length, hasInvalid };
+  }
+
+  function getInCartCount(productId, variantId) {
+    return cartItems.filter(it => it.productId === productId && it.variantId === variantId).length;
+  }
+
   function renderSubtotal(withBump = false) {
-    const total = subtotalItems.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+    const { evaluated, total, count } = evaluateCart();
     const amtEl = document.getElementById('subtotalAmount');
     const cntEl = document.getElementById('subtotalCount');
+    const clearBtn = document.getElementById('clearCartBtn');
+    const listEl = document.getElementById('cartItemsList');
+
     if (amtEl) {
       amtEl.textContent = formatYen(total);
       if (withBump) {
@@ -278,37 +333,182 @@
         amtEl.classList.add('bump');
       }
     }
-    if (cntEl) cntEl.textContent = `${subtotalItems.length}点`;
+    if (cntEl) cntEl.textContent = `${count}点`;
+    if (clearBtn) clearBtn.disabled = count === 0;
+
+    if (listEl) {
+      if (count === 0) {
+        listEl.style.display = 'none';
+        listEl.innerHTML = '';
+      } else {
+        listEl.style.display = 'flex';
+        listEl.innerHTML = evaluated.map((it, idx) => `
+          <div class="cart-row ${it.invalidReason ? 'invalid' : ''}">
+            <div style="min-width:0;flex:1">
+              <div style="font-weight:600" class="truncate">
+                <span class="color-dot" style="background:${escHtml(it.variantColor || '#7cb9cc')}"></span>
+                ${escHtml(it.productName)} / ${escHtml(it.variantName)}
+                ${it.invalidReason ? `<span class="m-tag err" style="margin-left:6px">${escHtml(it.invalidReason)}</span>` : ''}
+              </div>
+              <div class="text-small tnum" style="font-size:0.73rem">
+                ${it.qrCode ? `QR: ${escHtml(it.qrCode)}` : (it.method === 'manual' ? '手動追加' : 'タップ追加')}
+              </div>
+            </div>
+            <div class="flex items-center gap-sm">
+              <span class="tnum" style="font-weight:700">${formatYen(it.price)}</span>
+              <button class="btn btn-ghost btn-sm" style="color:var(--m-err);padding:0.15rem 0.45rem" onclick="MerchApp.removeCartItem(${idx})" title="カートから外す">✕</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
     updateChangeCalc();
   }
 
   function updateChangeCalc() {
-    const total = subtotalItems.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+    const { total, count, hasInvalid } = evaluateCart();
     const input = document.getElementById('receivedCashInput');
     const disp = document.getElementById('changeDisplay');
+    const confirmBtn = document.getElementById('checkoutConfirmBtn');
     if (!input || !disp) return;
-    if (!input.value || total <= 0) {
-      disp.textContent = 'お釣り —';
+
+    if (count === 0) {
+      disp.textContent = '商品を追加してください';
       disp.className = 'change-display tnum';
+      if (confirmBtn) confirmBtn.disabled = true;
       return;
     }
-    const cash = Math.max(0, parseInt(input.value, 10) || 0);
+
+    if (hasInvalid) {
+      disp.textContent = '在庫・QR要確認（会計不可）';
+      disp.className = 'change-display tnum short';
+      if (confirmBtn) confirmBtn.disabled = true;
+      return;
+    }
+
+    if (total === 0) {
+      const cash = input.value ? Math.max(0, Math.floor(Number(input.value) || 0)) : 0;
+      disp.textContent = `お釣り ${formatYen(cash)}`;
+      disp.className = 'change-display tnum ok';
+      if (confirmBtn) confirmBtn.disabled = checkoutBusy;
+      return;
+    }
+
+    const rawVal = input.value.trim();
+    if (!rawVal) {
+      disp.textContent = `お預かり未入力（要 ${formatYen(total)}）`;
+      disp.className = 'change-display tnum';
+      if (confirmBtn) confirmBtn.disabled = true;
+      return;
+    }
+
+    const cash = Math.floor(Number(rawVal));
+    if (isNaN(cash) || cash < 0) {
+      disp.textContent = `不足 ${formatYen(total)}（会計不可）`;
+      disp.className = 'change-display tnum short';
+      if (confirmBtn) confirmBtn.disabled = true;
+      return;
+    }
+
     const diff = cash - total;
     if (diff < 0) {
-      disp.textContent = `不足 ${formatYen(Math.abs(diff))}`;
+      disp.textContent = `不足 ${formatYen(Math.abs(diff))}（会計不可）`;
       disp.className = 'change-display tnum short';
+      if (confirmBtn) confirmBtn.disabled = true;
     } else {
       disp.textContent = `お釣り ${formatYen(diff)}`;
       disp.className = 'change-display tnum ok';
+      if (confirmBtn) confirmBtn.disabled = checkoutBusy;
     }
   }
 
+  function setExactCash() {
+    const { total, count } = evaluateCart();
+    const input = document.getElementById('receivedCashInput');
+    if (!input || count === 0) return;
+    input.value = String(total);
+    updateChangeCalc();
+  }
+
+  function addCash(amount) {
+    const input = document.getElementById('receivedCashInput');
+    if (!input) return;
+    const cur = Math.max(0, Math.floor(Number(input.value) || 0));
+    input.value = String(cur + amount);
+    updateChangeCalc();
+  }
+
+  function clearCashInput() {
+    const input = document.getElementById('receivedCashInput');
+    if (input) input.value = '';
+    updateChangeCalc();
+  }
+
+  function removeCartItem(index) {
+    if (index < 0 || index >= cartItems.length) return;
+    const removed = cartItems.splice(index, 1)[0];
+    renderSubtotal();
+    renderPosTab();
+    if (removed) showToast(`${removed.productName} / ${removed.variantName} をカートから外しました`, 'info');
+  }
+
   function resetSubtotal() {
-    subtotalItems = [];
+    cartItems = [];
     const input = document.getElementById('receivedCashInput');
     if (input) input.value = '';
     renderSubtotal();
-    showToast('小計をリセットしました', 'info');
+    renderPosTab();
+    showToast('カートをクリアしました', 'info');
+  }
+
+  async function confirmCheckout() {
+    Feedback.unlock();
+    if (checkoutBusy) return;
+    const input = document.getElementById('receivedCashInput');
+    const rawCash = input ? input.value.trim() : '';
+
+    checkoutBusy = true;
+    updateChangeCalc();
+    try {
+      const res = await store.checkoutCart({
+        items: cartItems,
+        receivedCash: rawCash,
+        sessionId: currentSessionId,
+        staffName: currentStaffName
+      });
+
+      if (res.ok) {
+        Feedback.checkout();
+        flashViewport('flash-ok');
+        const subText = `${res.count}点 · 合計 ${formatYen(res.totalAmount)} · お釣り ${formatYen(res.changeAmount)}`;
+        showScanHud('ok', '会計完了', `お釣り ${formatYen(res.changeAmount)}`, `${res.count}点 · 合計 ${formatYen(res.totalAmount)}`, 1400);
+        setScanBanner('ok', `会計確定（${res.count}点 / ${formatYen(res.totalAmount)}）`, `お預かり ${formatYen(res.receivedCash)} ｜ お釣り ${formatYen(res.changeAmount)} ｜ 担当: ${currentStaffName}`, { pulse: true, countUp: true, badge: '会計完了' });
+        cartItems = [];
+        if (input) input.value = '';
+        renderAll();
+        showToast(`会計を確定しました（${subText}）`, 'success');
+      } else {
+        Feedback.error();
+        flashViewport('flash-err');
+        const reasonTitles = {
+          empty_cart: 'カートが空です',
+          cash_missing: 'お預かり金額未入力',
+          insufficient_cash: `不足 ${formatYen(res.shortage || 0)}`,
+          out_of_stock: '在庫不足（会計中止）',
+          already_sold: '別レジ販売済（会計中止）',
+          archived: '販売停止中（会計中止）'
+        };
+        const title = reasonTitles[res.reason] || '会計できません';
+        showScanHud('err', '会計ブロック', title, res.message, 1500);
+        setScanBanner('err', `${title}（購入不可）`, res.message, { pulse: true, countUp: true, badge: '会計ブロック' });
+        renderSubtotal();
+        showToast(res.message, 'error');
+      }
+    } finally {
+      checkoutBusy = false;
+      updateChangeCalc();
+    }
   }
 
   // --- Scan Mode & Camera ---
@@ -321,7 +521,7 @@
     setScanBanner(
       mode === 'sell' ? '' : 'inspect',
       mode === 'sell' ? '販売スキャンモード' : '中身確認モード（在庫変動なし）',
-      mode === 'sell' ? '読み取った商品の在庫を -1 し売上に記録します' : '袋を開けずに種類と販売状況だけを確認します'
+      mode === 'sell' ? '読み取った商品をカートへ追加し、お預かり入力後に会計を確定します' : '袋を開けずに種類と販売状況だけを確認します'
     );
   }
 
@@ -572,32 +772,25 @@
         return;
       }
 
-      const res = await store.sellByQr(code, {
-        sessionId: currentSessionId,
-        staffName: currentStaffName
-      });
+      const res = store.validateQrForCart(code, cartItems);
 
       if (res.ok) {
-        subtotalItems.push({ id: res.sale.id, price: res.sale.price, label: `${res.product.name} ${res.variant.name}` });
+        cartItems.push(res.item);
+        Feedback.success();
+        flashViewport('flash-ok');
         renderSubtotal(true);
-        const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}` : `在庫残り ${res.remain}`;
-        if (res.warningNegative) {
-          Feedback.warn();
-          flashViewport('flash-warn');
-          showScanHud('warn', '販売記録（箱不足）', res.variant.name, `${formatYen(res.sale.price)} · ${stockLabel}`, 1150);
-          setScanBanner('warn', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel}（投入登録が未反映の可能性があります。在庫タブから投入すると自動調整されます）`, { pulse: true, countUp: true });
-        } else {
-          Feedback.success();
-          flashViewport('flash-ok');
-          showScanHud('ok', '販売記録', res.variant.name, `${formatYen(res.sale.price)} · ${stockLabel}`, 950);
-          setScanBanner('ok', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel} ｜ 担当: ${currentStaffName} ｜ ${code}`, { pulse: true, countUp: true });
-        }
+        renderPosTab();
+        const { total, count } = evaluateCart();
+        const stockLabel = res.product.type === 'random' ? `箱残り ${res.remainAfterCart}` : `在庫残り ${res.remainAfterCart}`;
+        showScanHud('ok', `カート追加（${count}点目）`, res.variant.name, `${formatYen(res.item.price)} · 合計 ${formatYen(total)}`, 900);
+        setScanBanner('ok', `${res.product.name} / ${res.variant.name}  ${formatYen(res.item.price)}`, `カートに追加（計${count}点・${formatYen(total)}） ｜ ${stockLabel} ｜ お預かり入力後に「会計を確定」`, { pulse: true, countUp: true, badge: 'カート追加' });
       } else {
         Feedback.error();
         flashViewport('flash-err');
         const reasonMap = {
           already_sold: { badge: '二重スキャン防止', main: 'すでに販売済' },
-          out_of_stock: { badge: '在庫不足（販売不可）', main: res.product && res.product.type === 'random' ? '箱在庫 0枚' : '在庫切れ' },
+          in_cart: { badge: '重複スキャン', main: 'すでにカート内' },
+          out_of_stock: { badge: '在庫不足（追加不可）', main: res.product && res.product.type === 'random' ? '箱在庫不足' : '在庫切れ' },
           archived: { badge: '販売停止中', main: 'アーカイブ中の商品' },
           void: { badge: '無効QR', main: '無効化されたQR' },
           not_found: { badge: '未登録QR', main: '未登録のQR' }
@@ -606,6 +799,8 @@
         let hudSub = res.code || '';
         if (res.reason === 'already_sold' && res.variant) {
           hudSub = `${res.variant.name}（${res.soldBy || ''}${res.soldAt ? ' ' + formatTimeShort(res.soldAt) : ''}）`;
+        } else if (res.reason === 'in_cart' && res.variant) {
+          hudSub = `${res.variant.name}（${res.code}）`;
         } else if (res.reason === 'out_of_stock' && res.variant) {
           hudSub = `${res.variant.name} · 在庫タブから補充してください`;
         } else if (res.variant) {
@@ -613,60 +808,54 @@
         }
         showScanHud('err', rm.badge, rm.main, hudSub, 1450);
         const extra = res.product && res.variant ? `${res.product.name} / ${res.variant.name} — ` : '';
-        setScanBanner('err', `${rm.main}（販売ブロック）`, `${extra}${res.message}`, { pulse: true, countUp: true, badge: rm.badge });
+        setScanBanner('err', `${rm.main}（ブロック）`, `${extra}${res.message}`, { pulse: true, countUp: true, badge: rm.badge });
       }
     } finally {
       scanBusy = false;
     }
   }
 
-  // --- Tap Sale ---
+  // --- Tap / Manual Add to Cart ---
   async function tapSell(productId, variantId, method = 'tap') {
     Feedback.unlock();
     const tapKey = `${productId}::${variantId}`;
     const now = Date.now();
-    // 通信遅延中の意図しない連打（250ms以内）をガード
     if (method === 'tap' && tapKey === lastTapKey && (now - lastTapAt) < 250) return;
     lastTapKey = tapKey;
     lastTapAt = now;
 
-    const res = await store.sellDirect({
-      productId,
-      variantId,
-      sessionId: currentSessionId,
-      staffName: currentStaffName,
-      method
-    });
+    const res = store.validateDirectForCart({ productId, variantId, method }, cartItems);
     if (res.ok) {
+      cartItems.push(res.item);
       Feedback.success();
-      subtotalItems.push({ id: res.sale.id, price: res.sale.price, label: `${res.product.name} ${res.variant.name}` });
       renderSubtotal(true);
-      const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}` : `在庫残り ${res.remain}`;
+      renderPosTab();
+      const { total, count } = evaluateCart();
+      const stockLabel = res.product.type === 'random' ? `箱残り ${res.remainAfterCart}` : `在庫残り ${res.remainAfterCart}`;
       setScanBanner(
         'ok',
-        `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`,
-        `${method === 'manual' ? '手動販売' : 'タップ販売'} ｜ ${stockLabel} ｜ 担当: ${currentStaffName}`,
-        { pulse: true, countUp: true, badge: method === 'manual' ? '手動販売' : 'タップ販売' }
+        `${res.product.name} / ${res.variant.name}  ${formatYen(res.item.price)}`,
+        `カートに追加（計${count}点・${formatYen(total)}） ｜ ${stockLabel} ｜ お預かり入力後に「会計を確定」`,
+        { pulse: true, countUp: true, badge: method === 'manual' ? '手動追加' : 'カート追加' }
       );
-      showToast(`${res.product.name} / ${res.variant.name} を記録しました`, 'success');
+      showToast(`${res.product.name} / ${res.variant.name} をカートに追加しました`, 'success');
     } else {
       Feedback.error();
       flashViewport('flash-err');
       const isOut = res.reason === 'out_of_stock';
       if (isOut) {
-        const label = res.product && res.product.type === 'random' ? '箱在庫 0枚' : '在庫切れ';
-        showScanHud('err', '在庫不足（販売不可）', label, res.variant ? `${res.variant.name} · 補充してください` : '', 1400);
-        setScanBanner('err', `${label}（販売ブロック）`, res.message, { pulse: true, countUp: true, badge: '在庫不足' });
+        const label = res.product && res.product.type === 'random' ? '箱在庫不足' : '在庫切れ';
+        showScanHud('err', '在庫不足（追加不可）', label, res.variant ? `${res.variant.name} · 補充してください` : '', 1400);
+        setScanBanner('err', `${label}（ブロック）`, res.message, { pulse: true, countUp: true, badge: '在庫不足' });
       }
-      showToast(res.message || '販売記録に失敗しました', 'error');
+      showToast(res.message || 'カートに追加できませんでした', 'error');
     }
   }
 
   async function undoSale(saleId) {
     const res = await store.cancelSale(saleId, currentStaffName);
     if (res.ok) {
-      subtotalItems = subtotalItems.filter(it => it.id !== saleId);
-      renderSubtotal();
+      renderAll();
       showToast(`${res.sale.productName} / ${res.sale.variantName} を取り消しました`, 'info');
     } else {
       showToast(res.message || '取り消しできませんでした', 'error');
@@ -685,11 +874,15 @@
           const vars = store.getVariants(prod);
           const btns = vars.map(v => {
             const price = store.getVariantPrice(prod, v);
-            const stock = Number(v.stock) || 0;
-            const cls = stock <= 0 ? 'soldout' : (stock <= (prod.lowStockThreshold || 2) ? 'low' : '');
-            return `<button class="tap-item-btn ${cls}" ${stock <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','tap')">
-              <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
-              <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${stock <= 0 ? '売切' : '残 ' + stock}</span></span>
+            const rawStock = Number(v.stock) || 0;
+            const inCart = getInCartCount(prod.id, v.id);
+            const effStock = rawStock - inCart;
+            const cls = effStock <= 0 ? 'soldout' : (effStock <= (prod.lowStockThreshold || 2) ? 'low' : '');
+            const cartBadge = inCart > 0 ? `<span class="tap-cart-pill tnum">+${inCart}</span>` : '';
+            const stockText = effStock <= 0 ? '売切' : `残 ${effStock}`;
+            return `<button class="tap-item-btn ${cls}" ${effStock <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','tap')">
+              <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span>${cartBadge}</span>
+              <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${stockText}</span></span>
             </button>`;
           }).join('');
           return `<div class="tap-product-block">
@@ -1813,7 +2006,9 @@
     if (!prod || !wrap) return;
     wrap.innerHTML = store.getVariants(prod).map(v => {
       const price = store.getVariantPrice(prod, v);
-      const avail = prod.type === 'random' ? (Number(v.boxStock) || 0) : (Number(v.stock) || 0);
+      const rawAvail = prod.type === 'random' ? (Number(v.boxStock) || 0) : (Number(v.stock) || 0);
+      const inCart = getInCartCount(prod.id, v.id);
+      const avail = rawAvail - inCart;
       const rem = avail <= 0 ? '在庫0（不可）' : (prod.type === 'random' ? `箱 ${avail}` : `残 ${avail}`);
       return `<button class="tap-item-btn ${avail <= 0 ? 'soldout' : ''}" ${avail <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','manual'); MerchApp.closeModal('manualSaleModal')">
         <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
@@ -1824,14 +2019,6 @@
 
   // --- Render All ---
   function renderAll() {
-    // 別端末で取り消された売上が自分の小計にあれば自動で除外
-    const salesMap = store.getState().sales || {};
-    if (subtotalItems.length > 0) {
-      subtotalItems = subtotalItems.filter(it => {
-        const rec = salesMap[it.id];
-        return !rec || !rec.cancelled;
-      });
-    }
     renderTopbar();
     renderSubtotal();
     renderPosTab();
@@ -1866,6 +2053,11 @@
     toggleSound,
     toggleTheme,
     updateChangeCalc,
+    setExactCash,
+    addCash,
+    clearCashInput,
+    removeCartItem,
+    confirmCheckout,
     resetSubtotal,
     setScanMode,
     toggleCamera,

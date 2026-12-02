@@ -1227,6 +1227,334 @@
       await this._updateMulti(updates);
     }
 
+    // --- Cart Validation & Atomic Checkout (お預かり不足ブロック・全件ロールバック付き) ---
+    validateQrForCart(rawText, existingCartItems = []) {
+      const code = normalizeQrCode(rawText);
+      if (!code) return { ok: false, reason: 'empty', message: 'QRコードが空です' };
+
+      const qrRec = this._state.qrCodes[code];
+      if (!qrRec) {
+        return { ok: false, reason: 'not_found', code, message: `未登録のQRコードです（${code}）` };
+      }
+
+      const prod = this._state.products[qrRec.productId];
+      const variant = prod && prod.variants && prod.variants[qrRec.variantId];
+      if (!prod || !variant) {
+        return { ok: false, reason: 'product_missing', code, message: '対象の商品または種類が削除されています' };
+      }
+      if (prod.archived) {
+        return { ok: false, reason: 'archived', code, product: prod, variant, message: `アーカイブ中の商品は販売できません（${prod.name}）` };
+      }
+      if (qrRec.status === 'void') {
+        return { ok: false, reason: 'void', code, product: prod, variant, message: `無効化されたQRコードです（${code}）` };
+      }
+      if (qrRec.kind === 'unique' && qrRec.status === 'sold') {
+        return {
+          ok: false,
+          reason: 'already_sold',
+          code,
+          product: prod,
+          variant,
+          soldAt: qrRec.soldAt,
+          soldBy: qrRec.soldBy,
+          message: `すでに販売済みです（${qrRec.soldBy || '不明'} / ${formatTimeShort(qrRec.soldAt)}）`
+        };
+      }
+      if (qrRec.kind === 'unique' && existingCartItems.some(it => it.qrCode === code)) {
+        return {
+          ok: false,
+          reason: 'in_cart',
+          code,
+          product: prod,
+          variant,
+          message: `このQRコードはすでに今回のお会計に入っています（${code}）`
+        };
+      }
+
+      const inCartSameVariant = existingCartItems.filter(it => it.productId === prod.id && it.variantId === variant.id).length;
+      const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
+      if (avail - inCartSameVariant <= 0) {
+        return {
+          ok: false,
+          reason: 'out_of_stock',
+          code,
+          product: prod,
+          variant,
+          remain: Math.max(0, avail - inCartSameVariant),
+          message: prod.type === 'random'
+            ? `箱在庫が不足しています（箱在庫 ${avail}枚 / カート内 ${inCartSameVariant}枚）`
+            : `在庫が不足しています（在庫 ${avail} / カート内 ${inCartSameVariant}）`
+        };
+      }
+
+      return {
+        ok: true,
+        item: {
+          cartItemId: genId('ci'),
+          productId: prod.id,
+          variantId: variant.id,
+          productName: prod.name,
+          productType: prod.type,
+          variantName: variant.name,
+          variantColor: variant.color || '#7cb9cc',
+          price: this.getVariantPrice(prod, variant),
+          qrCode: code,
+          qrKind: qrRec.kind,
+          method: 'qr'
+        },
+        product: prod,
+        variant,
+        remainAfterCart: avail - inCartSameVariant - 1
+      };
+    }
+
+    validateDirectForCart({ productId, variantId, method = 'tap' }, existingCartItems = []) {
+      const prod = this._state.products[productId];
+      const variant = prod && prod.variants && prod.variants[variantId];
+      if (!prod || !variant) {
+        return { ok: false, reason: 'product_missing', message: '対象の商品が見つかりません' };
+      }
+      if (prod.archived) {
+        return { ok: false, reason: 'archived', product: prod, variant, message: 'アーカイブ中の商品は販売できません' };
+      }
+      const inCartSameVariant = existingCartItems.filter(it => it.productId === prod.id && it.variantId === variant.id).length;
+      const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
+      if (avail - inCartSameVariant <= 0) {
+        return {
+          ok: false,
+          reason: 'out_of_stock',
+          product: prod,
+          variant,
+          remain: 0,
+          message: prod.type === 'random'
+            ? `箱在庫が不足しています（箱在庫 ${avail}枚 / カート内 ${inCartSameVariant}枚）`
+            : `在庫が不足しています（在庫 ${avail} / カート内 ${inCartSameVariant}）`
+        };
+      }
+      return {
+        ok: true,
+        item: {
+          cartItemId: genId('ci'),
+          productId: prod.id,
+          variantId: variant.id,
+          productName: prod.name,
+          productType: prod.type,
+          variantName: variant.name,
+          variantColor: variant.color || '#7cb9cc',
+          price: this.getVariantPrice(prod, variant),
+          qrCode: null,
+          qrKind: null,
+          method
+        },
+        product: prod,
+        variant,
+        remainAfterCart: avail - inCartSameVariant - 1
+      };
+    }
+
+    async checkoutCart({ items, receivedCash, sessionId, staffName }) {
+      if (!Array.isArray(items) || items.length === 0) {
+        return { ok: false, reason: 'empty_cart', message: 'お会計する商品がカートに入っていません' };
+      }
+
+      // 最新の単価で合計金額を再計算（カート待機中の価格変更にも対応）
+      let totalAmount = 0;
+      const normalizedItems = [];
+      for (const it of items) {
+        const prod = this._state.products[it.productId];
+        const variant = prod && prod.variants && prod.variants[it.variantId];
+        if (!prod || !variant) {
+          return { ok: false, reason: 'product_missing', failedItem: it, message: `「${it.productName || '商品'}」が見つかりません` };
+        }
+        if (prod.archived) {
+          return { ok: false, reason: 'archived', failedItem: it, message: `「${prod.name}」はアーカイブ中のため購入できません` };
+        }
+        const latestPrice = this.getVariantPrice(prod, variant);
+        totalAmount += latestPrice;
+        normalizedItems.push({ ...it, price: latestPrice, product: prod, variant });
+      }
+
+      // お預かり金額の厳格チェック（不足・未入力は絶対に決済させない！）
+      const cashProvided = receivedCash !== '' && receivedCash !== null && receivedCash !== undefined;
+      const parsedCash = cashProvided ? Math.floor(Number(receivedCash)) : NaN;
+      if (totalAmount > 0) {
+        if (!cashProvided || isNaN(parsedCash) || parsedCash < 0) {
+          return {
+            ok: false,
+            reason: 'cash_missing',
+            totalAmount,
+            shortage: totalAmount,
+            message: 'お預かり金額を入力してください'
+          };
+        }
+        if (parsedCash < totalAmount) {
+          const shortage = totalAmount - parsedCash;
+          return {
+            ok: false,
+            reason: 'insufficient_cash',
+            totalAmount,
+            receivedCash: parsedCash,
+            shortage,
+            message: `お預かり金額が ${formatYen(shortage)} 不足しています`
+          };
+        }
+      }
+      const finalCash = totalAmount === 0 && (!cashProvided || isNaN(parsedCash) || parsedCash < 0) ? 0 : parsedCash;
+      const changeAmount = Math.max(0, finalCash - totalAmount);
+
+      // カート内重複QRの最終チェック
+      const seenUnique = new Set();
+      for (const it of normalizedItems) {
+        if (it.qrCode && it.qrKind === 'unique') {
+          if (seenUnique.has(it.qrCode)) {
+            return { ok: false, reason: 'duplicate_in_cart', failedItem: it, message: `同じQRコードが重複しています（${it.qrCode}）` };
+          }
+          seenUnique.add(it.qrCode);
+        }
+      }
+
+      // 全件トランザクション確保（1件でも失敗したら確保済みの全アイテムを自動ロールバック！）
+      const receiptId = genId('rcpt');
+      const now = Date.now();
+      const staff = (staffName || 'スタッフ未設定').trim();
+      const committedSteps = []; // { saleId, item, qrCommitted, stockCommitted }
+
+      const rollbackAll = async () => {
+        for (const step of committedSteps.reverse()) {
+          if (step.stockCommitted) {
+            await this._transact(`products/${step.item.productId}/variants/${step.item.variantId}`, (cur) => {
+              if (!cur) return undefined;
+              const next = { ...cur, soldCount: Math.max(0, (Number(cur.soldCount) || 0) - 1) };
+              if (step.item.product.type === 'random') {
+                next.boxStock = (Number(cur.boxStock) || 0) + 1;
+              } else {
+                next.stock = (Number(cur.stock) || 0) + 1;
+              }
+              return next;
+            });
+          }
+          if (step.qrCommitted && step.item.qrCode && step.item.qrKind === 'unique') {
+            await this._transact(`qrCodes/${step.item.qrCode}`, (cur) => {
+              if (!cur || cur.saleId !== step.saleId) return undefined;
+              return {
+                ...cur,
+                status: 'available',
+                soldAt: null,
+                saleId: null,
+                soldBy: null,
+                sessionId: null
+              };
+            });
+          }
+        }
+      };
+
+      const builtSales = [];
+      for (const it of normalizedItems) {
+        const saleId = genId('sale');
+        const step = { saleId, item: it, qrCommitted: false, stockCommitted: false };
+
+        if (it.qrCode && it.qrKind === 'unique') {
+          let conflictInfo = null;
+          const qrTx = await this._transact(`qrCodes/${it.qrCode}`, (cur) => {
+            if (!cur) return undefined;
+            if (cur.status !== 'available') {
+              conflictInfo = cur;
+              return undefined;
+            }
+            return {
+              ...cur,
+              status: 'sold',
+              soldAt: now,
+              saleId,
+              soldBy: staff,
+              sessionId: sessionId || ''
+            };
+          });
+          if (!qrTx.committed) {
+            await rollbackAll();
+            const info = conflictInfo || this._state.qrCodes[it.qrCode] || {};
+            const reason = info.status === 'sold' ? 'already_sold' : (info.status === 'void' ? 'void' : 'conflict');
+            const msg = reason === 'already_sold'
+              ? `「${it.variant.name}」は別レジで販売済みになりました（${info.soldBy || '不明'}）`
+              : (reason === 'void' ? `無効化されたQRが含まれています（${it.qrCode}）` : 'QR状態の確定に失敗しました');
+            return { ok: false, reason, failedItem: it, message: msg };
+          }
+          step.qrCommitted = true;
+        }
+
+        let stockOut = false;
+        const vTx = await this._transact(`products/${it.productId}/variants/${it.variantId}`, (cur) => {
+          if (!cur) return undefined;
+          const avail = it.product.type === 'random' ? (Number(cur.boxStock) || 0) : (Number(cur.stock) || 0);
+          if (avail <= 0) {
+            stockOut = true;
+            return undefined;
+          }
+          const next = { ...cur, soldCount: (Number(cur.soldCount) || 0) + 1 };
+          if (it.product.type === 'random') next.boxStock = avail - 1;
+          else next.stock = avail - 1;
+          return next;
+        });
+
+        if (!vTx.committed) {
+          committedSteps.push(step);
+          await rollbackAll();
+          return {
+            ok: false,
+            reason: stockOut ? 'out_of_stock' : 'tx_failed',
+            failedItem: it,
+            message: stockOut
+              ? `「${it.product.name} / ${it.variant.name}」の在庫が不足しているため会計を中止しました`
+              : '在庫の更新に失敗しました。もう一度お試しください'
+          };
+        }
+
+        step.stockCommitted = true;
+        committedSteps.push(step);
+
+        builtSales.push({
+          id: saleId,
+          receiptId,
+          sessionId: sessionId || '',
+          sessionName: this.getSessionName(sessionId, ''),
+          productId: it.productId,
+          productName: it.product.name,
+          productType: it.product.type,
+          variantId: it.variantId,
+          variantName: it.variant.name,
+          variantColor: it.variant.color || '#7cb9cc',
+          price: it.price,
+          receiptTotal: totalAmount,
+          receivedCash: finalCash,
+          changeAmount,
+          staffName: staff,
+          qrCode: it.qrCode || null,
+          qrKind: it.qrKind || null,
+          method: it.method || (it.qrCode ? 'qr' : 'tap'),
+          timestamp: now,
+          cancelled: false
+        });
+      }
+
+      // 全アイテムの確保に成功したら売上履歴を一括書き込み
+      const saleUpdates = {};
+      for (const s of builtSales) {
+        saleUpdates[`sales/${s.id}`] = s;
+      }
+      await this._updateMulti(saleUpdates);
+
+      return {
+        ok: true,
+        receiptId,
+        sales: builtSales,
+        count: builtSales.length,
+        totalAmount,
+        receivedCash: finalCash,
+        changeAmount
+      };
+    }
+
     // --- Sales (QRスキャン販売 / 確認モード / タップ販売 / 取り消し) ---
     lookupQr(rawText) {
       const code = normalizeQrCode(rawText);
@@ -1672,6 +2000,14 @@
       this._tone(3200, 145, 'triangle', 1.0, 68);
       this._tone(3200, 130, 'square', 0.25, 68);
       if (navigator.vibrate) navigator.vibrate(90);
+    },
+    checkout() {
+      // 会計確定チャイム（明るい3連音でスキャン音と即区別）
+      this._tone(2200, 75, 'triangle', 0.95, 0);
+      this._tone(2800, 75, 'triangle', 0.95, 75);
+      this._tone(3520, 180, 'triangle', 1.0, 150);
+      this._tone(3520, 160, 'square', 0.22, 150);
+      if (navigator.vibrate) navigator.vibrate([70, 40, 110]);
     },
     warn() {
       // 販売成功だが投入漏れ警告など（少し高低差のある3音）

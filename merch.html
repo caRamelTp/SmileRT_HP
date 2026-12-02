@@ -182,31 +182,61 @@
         .merch-panel { display: none; }
         .merch-panel.active { display: block; }
 
-        /* --- 今回のお会計バー（フラット＆数字主役） --- */
+        /* --- 今回のお会計・カートパネル（フラット＆数字主役） --- */
         .subtotal-bar {
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-            gap: 12px 20px; padding: 14px 18px; margin-bottom: 16px;
+            display: flex; flex-direction: column; gap: 12px;
+            padding: 16px 18px; margin-bottom: 16px;
             background: var(--m-surface); border: 1px solid var(--m-border-strong);
             border-radius: 12px;
+        }
+        .subtotal-top {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 10px 16px;
         }
         .subtotal-main { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
         .subtotal-kicker { font-size: 0.74rem; font-weight: 600; color: var(--m-ink-3); }
         .subtotal-amount {
-            font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em;
-            color: var(--m-ink); line-height: 1.1;
+            font-size: 1.85rem; font-weight: 800; letter-spacing: -0.02em;
+            color: var(--m-ink); line-height: 1.1; display: inline-block;
         }
-        .subtotal-count { font-size: 0.86rem; font-weight: 600; color: var(--m-ink-2); }
-        .subtotal-calc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .subtotal-count { font-size: 0.88rem; font-weight: 600; color: var(--m-ink-2); }
+        .cart-list {
+            display: flex; flex-direction: column;
+            border-top: 1px solid var(--m-border); border-bottom: 1px solid var(--m-border);
+            max-height: 196px; overflow-y: auto;
+        }
+        .cart-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 7px 2px; border-bottom: 1px solid var(--m-border); font-size: 0.84rem;
+        }
+        .cart-row:last-child { border-bottom: none; }
+        .cart-row.invalid { background: var(--m-err-soft); padding: 7px 8px; border-radius: 6px; }
+        .subtotal-pay-row {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 10px 12px;
+        }
+        .subtotal-calc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; }
         .subtotal-calc input {
-            width: 112px; height: 34px; padding: 0 10px; font-size: 0.85rem;
+            width: 122px; height: 36px; padding: 0 10px; font-size: 0.88rem; font-weight: 700;
         }
+        .cash-quick-btns { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .cash-chip {
+            height: 32px; padding: 0 9px; border-radius: 7px;
+            border: 1px solid var(--m-border); background: var(--m-subtle);
+            color: var(--m-ink-2); font-family: var(--font-sans);
+            font-size: 0.76rem; font-weight: 600; cursor: pointer;
+            transition: border-color 120ms ease, color 120ms ease;
+        }
+        .cash-chip:hover { border-color: var(--m-border-strong); color: var(--m-ink); }
         .change-display {
-            display: inline-flex; align-items: center; height: 34px; padding: 0 10px;
-            font-size: 0.84rem; font-weight: 700; border-radius: 7px;
+            display: inline-flex; align-items: center; height: 36px; padding: 0 12px;
+            font-size: 0.86rem; font-weight: 700; border-radius: 7px;
             background: var(--m-subtle); border: 1px solid var(--m-border); color: var(--m-ink-2);
+            white-space: nowrap;
         }
-        .change-display.short { color: var(--m-err); background: var(--m-err-soft); border-color: transparent; }
-        .change-display.ok { color: var(--m-ok); background: var(--m-ok-soft); border-color: transparent; }
+        .change-display.short { color: var(--m-err); background: var(--m-err-soft); border-color: rgba(184,66,66,0.3); }
+        .change-display.ok { color: var(--m-ok); background: var(--m-ok-soft); border-color: rgba(47,125,95,0.28); }
+        .checkout-submit-btn { height: 38px; padding: 0 18px; font-size: 0.88rem; font-weight: 700; }
 
         /* --- レジ・スキャン 2カラム --- */
         .pos-grid {
@@ -325,7 +355,7 @@
             margin-bottom: 8px; font-size: 0.84rem; font-weight: 700; color: var(--m-ink-2);
         }
         .tap-grid {
-            display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px;
         }
         .tap-item-btn {
             display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
@@ -340,7 +370,14 @@
         .tap-item-btn.soldout { border-color: rgba(184,66,66,0.35); background: var(--m-err-soft); }
         .tap-item-btn.low { border-color: rgba(186,134,48,0.4); }
         .tap-item-name { font-weight: 700; font-size: 0.86rem; display: flex; align-items: center; gap: 6px; width: 100%; }
-        .tap-item-meta { font-size: 0.76rem; color: var(--m-ink-2); display: flex; justify-content: space-between; width: 100%; }
+        .tap-cart-pill {
+            margin-left: auto; font-size: 0.68rem; font-weight: 700;
+            padding: 1px 6px; border-radius: 999px;
+            background: var(--m-ink); color: var(--m-surface); white-space: nowrap;
+        }
+        .tap-item-meta { font-size: 0.76rem; color: var(--m-ink-2); display: flex; justify-content: space-between; gap: 6px; width: 100%; white-space: nowrap; }
+        .toast-container { pointer-events: none; }
+        .toast { pointer-events: auto; }
         .color-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
 
         /* --- 直近履歴リスト（境界線ベース） --- */
@@ -613,17 +650,37 @@
                  ===================================================== -->
             <section class="merch-panel active" id="panel-pos">
                 <div class="subtotal-bar">
-                    <div class="subtotal-main">
-                        <div>
-                            <div class="subtotal-kicker">今回のお会計（この端末）</div>
-                            <span class="subtotal-amount tnum" id="subtotalAmount">¥0</span>
-                            <span class="subtotal-count tnum" id="subtotalCount">0点</span>
+                    <div class="subtotal-top">
+                        <div class="subtotal-main">
+                            <div>
+                                <div class="subtotal-kicker">今回のお会計（カート）</div>
+                                <span class="subtotal-amount tnum" id="subtotalAmount">¥0</span>
+                                <span class="subtotal-count tnum" id="subtotalCount">0点</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-xs">
+                            <button class="btn btn-ghost btn-sm" id="clearCartBtn" onclick="MerchApp.resetSubtotal()" disabled>カートをクリア</button>
                         </div>
                     </div>
-                    <div class="subtotal-calc">
-                        <input type="number" class="form-input tnum" id="receivedCashInput" placeholder="お預かり" min="0" step="100" oninput="MerchApp.updateChangeCalc()">
-                        <span class="change-display tnum" id="changeDisplay">お釣り —</span>
-                        <button class="btn btn-primary btn-sm" onclick="MerchApp.resetSubtotal()">次のお客さん</button>
+
+                    <div class="cart-list" id="cartItemsList" style="display:none"></div>
+
+                    <div class="subtotal-pay-row">
+                        <div class="subtotal-calc">
+                            <input type="number" class="form-input tnum" id="receivedCashInput" placeholder="お預かり（円）" min="0" step="100" oninput="MerchApp.updateChangeCalc()">
+                            <div class="cash-quick-btns">
+                                <button type="button" class="cash-chip" onclick="MerchApp.setExactCash()">ぴったり</button>
+                                <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(500)">+500</button>
+                                <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(1000)">+1000</button>
+                                <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(5000)">+5000</button>
+                                <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(10000)">+10000</button>
+                                <button type="button" class="cash-chip" onclick="MerchApp.clearCashInput()">C</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-sm flex-wrap">
+                            <span class="change-display tnum" id="changeDisplay">商品を追加してください</span>
+                            <button class="btn btn-primary checkout-submit-btn" id="checkoutConfirmBtn" onclick="MerchApp.confirmCheckout()" disabled>会計を確定</button>
+                        </div>
                     </div>
                 </div>
 
@@ -681,7 +738,7 @@
                         <div class="m-card">
                             <div class="m-section-head">
                                 <span class="m-section-title">通常グッズ</span>
-                                <span class="m-section-sub">タップで販売記録</span>
+                                <span class="m-section-sub">タップでカートに追加</span>
                             </div>
                             <div id="tapGoodsContainer"></div>
                         </div>
