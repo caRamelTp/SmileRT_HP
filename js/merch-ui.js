@@ -20,7 +20,7 @@
   let currentSessionId = localStorage.getItem(MERCH_SESSION_KEY) || '';
   let currentStaffName = localStorage.getItem(MERCH_STAFF_KEY) || '';
   let scanMode = 'sell'; // 'sell' | 'inspect'
-  let subtotalItems = []; // { id, price, label }
+  let subtotalItems = [];
 
   // Camera state
   let camStream = null;
@@ -37,7 +37,7 @@
   let selectedPaperTplId = 'aone_65';
   let activeTplConfig = { ...BUILTIN_QR_TEMPLATES[0] };
   let selectedStyleId = 'qr_id';
-  let qrBatchCounts = {}; // { variantId: number }
+  let qrBatchCounts = {};
 
   // --- Toast ---
   function showToast(msg, type = 'info') {
@@ -49,9 +49,9 @@
     container.appendChild(el);
     setTimeout(() => {
       el.style.opacity = '0';
-      el.style.transition = 'opacity 0.25s';
-      setTimeout(() => el.remove(), 260);
-    }, 3000);
+      el.style.transition = 'opacity 0.2s';
+      setTimeout(() => el.remove(), 220);
+    }, 2800);
   }
 
   // --- Auth (admin.html とパスコード共有・物販中は16時間維持) ---
@@ -88,7 +88,7 @@
     } else {
       input.classList.add('error');
       err.textContent = 'パスコードが違います';
-      setTimeout(() => input.classList.remove('error'), 450);
+      setTimeout(() => input.classList.remove('error'), 400);
       input.value = '';
       input.focus();
     }
@@ -107,19 +107,19 @@
       if (!dot || !text) return;
       if (!useFb) {
         dot.className = 'conn-dot local';
-        text.textContent = 'ローカル動作';
+        text.textContent = 'ローカル';
       } else if (connected) {
         dot.className = 'conn-dot online';
-        text.textContent = '同期中（複数台OK）';
+        text.textContent = '同期中';
       } else {
         dot.className = 'conn-dot offline';
-        text.textContent = 'オフライン待機';
+        text.textContent = 'オフライン';
       }
     });
 
     await store.init();
     const defaultSession = await store.ensureDefaultSession();
-    if (!currentSessionId || !store.getState().sessions[currentSessionId]) {
+    if (!currentSessionId || !store.getSessionById(currentSessionId)) {
       currentSessionId = defaultSession.id;
       localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
     }
@@ -148,6 +148,30 @@
     if (el) el.classList.remove('active');
   }
 
+  // --- Session Options Helper（管理イベント＋物販独自開催回） ---
+  function buildSessionOptionsHtml(selectedId, includeAll = false) {
+    const adminSessions = store.getAdminSessions();
+    const customSessions = store.getCustomSessions();
+    const optHtml = (s) => {
+      const datePart = s.date ? `（${s.date}）` : '';
+      return `<option value="${escHtml(s.id)}" ${s.id === selectedId ? 'selected' : ''}>${escHtml(s.name)}${escHtml(datePart)}</option>`;
+    };
+
+    let html = includeAll
+      ? `<option value="all" ${selectedId === 'all' ? 'selected' : ''}>全期間（累計）</option>`
+      : '';
+
+    if (adminSessions.length > 0 && customSessions.length > 0) {
+      html += `<optgroup label="管理ページのイベント">${adminSessions.map(optHtml).join('')}</optgroup>`;
+      html += `<optgroup label="物販で追加した開催回">${customSessions.map(optHtml).join('')}</optgroup>`;
+    } else if (adminSessions.length > 0) {
+      html += adminSessions.map(optHtml).join('');
+    } else {
+      html += customSessions.map(optHtml).join('');
+    }
+    return html;
+  }
+
   // --- Navigation & Topbar ---
   function switchTab(tab) {
     currentTab = tab;
@@ -166,13 +190,11 @@
     const sessions = store.getSessions();
     const sessSel = document.getElementById('sessionSelect');
     if (sessSel) {
-      if (sessions.length && !store.getState().sessions[currentSessionId]) {
+      if (sessions.length && !store.getSessionById(currentSessionId)) {
         currentSessionId = sessions[0].id;
         localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
       }
-      sessSel.innerHTML = sessions.map(s =>
-        `<option value="${escHtml(s.id)}" ${s.id === currentSessionId ? 'selected' : ''}>${escHtml(s.name)} (${escHtml(s.date || '')})</option>`
-      ).join('');
+      sessSel.innerHTML = buildSessionOptionsHtml(currentSessionId, false);
     }
 
     const staffSel = document.getElementById('staffSelect');
@@ -191,7 +213,7 @@
     renderTopbar();
     renderPosTab();
     renderSalesTab();
-    showToast('開催回を切り替えました', 'info');
+    showToast(`開催回を「${store.getSessionName(id)}」に切り替えました`, 'info');
   }
 
   function selectStaff(name) {
@@ -210,7 +232,7 @@
 
   function updateSoundBtn() {
     const btn = document.getElementById('soundToggleBtn');
-    if (btn) btn.textContent = Feedback.enabled() ? '🔊 音ON' : '🔇 消音';
+    if (btn) btn.textContent = Feedback.enabled() ? '音: ON' : '音: OFF';
   }
 
   function toggleTheme() {
@@ -230,7 +252,7 @@
     const amtEl = document.getElementById('subtotalAmount');
     const cntEl = document.getElementById('subtotalCount');
     if (amtEl) amtEl.textContent = formatYen(total);
-    if (cntEl) cntEl.textContent = `（${subtotalItems.length}点）`;
+    if (cntEl) cntEl.textContent = `${subtotalItems.length}点`;
     updateChangeCalc();
   }
 
@@ -240,18 +262,18 @@
     const disp = document.getElementById('changeDisplay');
     if (!input || !disp) return;
     if (!input.value) {
-      disp.textContent = 'お釣り: -';
-      disp.className = 'change-display';
+      disp.textContent = 'お釣り —';
+      disp.className = 'change-display tnum';
       return;
     }
     const cash = parseInt(input.value, 10) || 0;
     const diff = cash - total;
     if (diff < 0) {
-      disp.textContent = `不足: ${formatYen(Math.abs(diff))}`;
-      disp.className = 'change-display short';
+      disp.textContent = `不足 ${formatYen(Math.abs(diff))}`;
+      disp.className = 'change-display tnum short';
     } else {
-      disp.textContent = `お釣り: ${formatYen(diff)}`;
-      disp.className = 'change-display ok';
+      disp.textContent = `お釣り ${formatYen(diff)}`;
+      disp.className = 'change-display tnum ok';
     }
   }
 
@@ -260,7 +282,7 @@
     const input = document.getElementById('receivedCashInput');
     if (input) input.value = '';
     renderSubtotal();
-    showToast('小計をリセットしました（次のお客さんへ）', 'info');
+    showToast('小計をリセットしました', 'info');
   }
 
   // --- Scan Mode & Camera ---
@@ -272,8 +294,8 @@
     if (insBtn) insBtn.className = 'mode-btn' + (mode === 'inspect' ? ' active-inspect' : '');
     setScanBanner(
       mode === 'sell' ? '' : 'inspect',
-      mode === 'sell' ? '🟢 販売スキャンモード' : '🔍 中身確認モード（在庫は減りません）',
-      mode === 'sell' ? 'QRコードを読み取ると自動で在庫から -1 され売上に記録されます' : '銀袋のQRをかざすと中身の種類と販売状況だけを表示します'
+      mode === 'sell' ? '販売スキャンモード' : '中身確認モード（在庫変動なし）',
+      mode === 'sell' ? '読み取った商品の在庫を -1 し売上に記録します' : '袋を開けずに種類と販売状況だけを確認します'
     );
   }
 
@@ -293,20 +315,17 @@
     vp.classList.remove('flash-ok', 'flash-inspect', 'flash-err');
     void vp.offsetWidth;
     vp.classList.add(cls);
-    setTimeout(() => vp.classList.remove(cls), 700);
+    setTimeout(() => vp.classList.remove(cls), 650);
   }
 
   async function toggleCamera() {
-    if (camActive) {
-      stopCamera();
-    } else {
-      await startCamera();
-    }
+    if (camActive) stopCamera();
+    else await startCamera();
   }
 
   async function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setScanBanner('err', 'カメラを利用できません', 'HTTPSでアクセスしているか確認してください。下の入力欄やBluetoothリーダーでも読み取れます。');
+      setScanBanner('err', 'カメラを利用できません', 'HTTPSで接続しているか確認してください。手入力欄やBluetoothリーダーでも読み取れます。');
       return;
     }
     try {
@@ -323,10 +342,9 @@
       video.style.display = 'block';
       document.getElementById('scannerReticle').style.display = 'block';
       document.getElementById('scannerPlaceholder').style.display = 'none';
-      document.getElementById('cameraToggleBtn').textContent = '⏹ カメラを停止';
+      document.getElementById('cameraToggleBtn').textContent = 'カメラを停止';
       document.getElementById('switchCamBtn').style.display = 'inline-flex';
 
-      // トーチ対応確認
       const track = stream.getVideoTracks()[0];
       const torchBtn = document.getElementById('torchBtn');
       if (track && typeof track.getCapabilities === 'function') {
@@ -334,13 +352,12 @@
         if (caps && caps.torch) {
           torchBtn.style.display = 'inline-flex';
           camTorchOn = false;
-          torchBtn.textContent = '🔦 ライト';
+          torchBtn.textContent = 'ライト: OFF';
         } else {
           torchBtn.style.display = 'none';
         }
       }
 
-      // ネイティブ BarcodeDetector が使えれば高速利用
       if ('BarcodeDetector' in global) {
         try {
           const formats = await global.BarcodeDetector.getSupportedFormats();
@@ -353,7 +370,7 @@
       scanFrameLoop();
     } catch (err) {
       console.warn('Camera start failed:', err);
-      setScanBanner('err', 'カメラを起動できませんでした', 'ブラウザのカメラ権限を許可するか、下のQR文字列入力／Bluetoothリーダーをご利用ください。');
+      setScanBanner('err', 'カメラを起動できませんでした', 'カメラ権限を許可するか、下のQR入力欄・Bluetoothリーダーをご利用ください。');
       stopCamera(true);
     }
   }
@@ -380,8 +397,8 @@
     const torchBtn = document.getElementById('torchBtn');
     const swBtn = document.getElementById('switchCamBtn');
     if (ret) ret.style.display = 'none';
-    if (ph) ph.style.display = 'block';
-    if (btn) btn.textContent = '▶ カメラを起動';
+    if (ph) ph.style.display = 'flex';
+    if (btn) btn.textContent = 'カメラを起動';
     if (torchBtn) torchBtn.style.display = 'none';
     if (swBtn) swBtn.style.display = 'none';
     if (!silent) showToast('カメラを停止しました', 'info');
@@ -394,7 +411,7 @@
     try {
       camTorchOn = !camTorchOn;
       await track.applyConstraints({ advanced: [{ torch: camTorchOn }] });
-      document.getElementById('torchBtn').textContent = camTorchOn ? '🔦 ライトON' : '🔦 ライト';
+      document.getElementById('torchBtn').textContent = camTorchOn ? 'ライト: ON' : 'ライト: OFF';
     } catch (_) {
       showToast('この端末ではライト操作に対応していません', 'error');
     }
@@ -409,7 +426,7 @@
   function scanFrameLoop(now) {
     if (!camActive) return;
     camLoopId = requestAnimationFrame(scanFrameLoop);
-    if (now - _lastFrameTime < 140) return; // 約7fpsで省電力＆高速スキャン
+    if (now - _lastFrameTime < 140) return;
     _lastFrameTime = now;
 
     const video = document.getElementById('scannerVideo');
@@ -424,9 +441,7 @@
     if (barcodeDetector) {
       try {
         const codes = await barcodeDetector.detect(video);
-        if (codes && codes.length > 0 && codes[0].rawValue) {
-          return codes[0].rawValue;
-        }
+        if (codes && codes.length > 0 && codes[0].rawValue) return codes[0].rawValue;
       } catch (_) { /* fallback to jsQR */ }
     }
     if (typeof global.jsQR === 'function') {
@@ -459,7 +474,6 @@
     const code = String(rawText || '').trim();
     if (!code) return;
     const now = Date.now();
-    // 連続スキャン保護（同一コードは2.5秒、別コードは0.35秒ガード）
     if (fromCamera) {
       if (code === lastScanCode && (now - lastScanAt) < 2500) return;
       if ((now - lastScanAt) < 350) return;
@@ -476,22 +490,21 @@
         if (!info.found) {
           Feedback.error();
           flashViewport('flash-err');
-          setScanBanner('err', `❓ 未登録のQRコード`, `読取値: ${code}`);
+          setScanBanner('err', '未登録のQRコード', `読取値: ${code}`);
         } else {
           Feedback.inspect();
           flashViewport('flash-inspect');
           const pName = info.product ? info.product.name : '不明な商品';
           const vName = info.variant ? info.variant.name : '不明な種類';
-          const stMap = { available: '未販売（販売可）', sold: `販売済み（${info.qr.soldBy || ''} ${formatTimeShort(info.qr.soldAt)}）`, void: '無効化済み' };
+          const stMap = { available: '未販売', sold: `販売済（${info.qr.soldBy || ''} ${formatTimeShort(info.qr.soldAt)}）`, void: '無効化済' };
           const remainText = info.product && info.variant
-            ? (info.product.type === 'random' ? ` ／ 箱残り ${info.variant.boxStock}枚・控え ${info.variant.reserveStock}枚` : ` ／ 在庫 ${info.variant.stock}`)
+            ? (info.product.type === 'random' ? ` ／ 箱残り ${info.variant.boxStock}・控え ${info.variant.reserveStock}` : ` ／ 在庫 ${info.variant.stock}`)
             : '';
-          setScanBanner('inspect', `🔍 ${pName} ／ ${vName}`, `ID: ${code} ｜ 状態: ${stMap[info.qr.status] || info.qr.status}${remainText}`);
+          setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stMap[info.qr.status] || info.qr.status}${remainText}`);
         }
         return;
       }
 
-      // 販売モード
       const res = await store.sellByQr(code, {
         sessionId: currentSessionId,
         staffName: currentStaffName
@@ -502,24 +515,24 @@
         flashViewport('flash-ok');
         subtotalItems.push({ id: res.sale.id, price: res.sale.price, label: `${res.product.name} ${res.variant.name}` });
         renderSubtotal();
-        const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}枚` : `残り在庫 ${res.remain}`;
+        const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}` : `在庫残り ${res.remain}`;
         if (res.warningNegative) {
-          setScanBanner('warn', `✅ ${res.product.name} ／ ${res.variant.name} (${formatYen(res.sale.price)})`, `⚠️ ${stockLabel}（投入登録が未反映の可能性があります。在庫タブから投入すると自動調整されます）`);
+          setScanBanner('warn', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel}（投入登録が未反映の可能性があります。在庫タブから投入すると自動調整されます）`);
         } else {
-          setScanBanner('ok', `✅ ${res.product.name} ／ ${res.variant.name} (${formatYen(res.sale.price)})`, `${stockLabel} ｜ 担当: ${currentStaffName} ｜ QR: ${code}`);
+          setScanBanner('ok', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel} ｜ 担当: ${currentStaffName} ｜ ${code}`);
         }
       } else {
         Feedback.error();
         flashViewport('flash-err');
-        const extra = res.product && res.variant ? `【${res.product.name} / ${res.variant.name}】 ` : '';
-        setScanBanner('err', `⛔ 読み取りブロック`, `${extra}${res.message}`);
+        const extra = res.product && res.variant ? `${res.product.name} / ${res.variant.name} — ` : '';
+        setScanBanner('err', '読み取りブロック', `${extra}${res.message}`);
       }
     } finally {
       scanBusy = false;
     }
   }
 
-  // --- Tap Sale (通常グッズ＆手動販売) ---
+  // --- Tap Sale ---
   async function tapSell(productId, variantId, method = 'tap') {
     const res = await store.sellDirect({
       productId,
@@ -532,13 +545,13 @@
       Feedback.success();
       subtotalItems.push({ id: res.sale.id, price: res.sale.price, label: `${res.product.name} ${res.variant.name}` });
       renderSubtotal();
-      const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}枚` : `在庫残り ${res.remain}`;
+      const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}` : `在庫残り ${res.remain}`;
       setScanBanner(
         res.warningNegative ? 'warn' : 'ok',
-        `✅ ${res.product.name} ／ ${res.variant.name} (${formatYen(res.sale.price)})`,
-        `${method === 'manual' ? '手動記録' : 'タップ販売'} ｜ ${stockLabel} ｜ 担当: ${currentStaffName}`
+        `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`,
+        `${method === 'manual' ? '手動販売' : 'タップ販売'} ｜ ${stockLabel} ｜ 担当: ${currentStaffName}`
       );
-      showToast(`${res.product.name} / ${res.variant.name} を販売記録しました`, 'success');
+      showToast(`${res.product.name} / ${res.variant.name} を記録しました`, 'success');
     } else {
       Feedback.error();
       showToast(res.message || '販売記録に失敗しました', 'error');
@@ -550,7 +563,7 @@
     if (res.ok) {
       subtotalItems = subtotalItems.filter(it => it.id !== saleId);
       renderSubtotal();
-      showToast(`「${res.sale.productName} / ${res.sale.variantName}」を取り消し、在庫に戻しました`, 'info');
+      showToast(`${res.sale.productName} / ${res.sale.variantName} を取り消しました`, 'info');
     } else {
       showToast(res.message || '取り消しできませんでした', 'error');
     }
@@ -558,14 +571,11 @@
 
   // --- Render POS Tab ---
   function renderPosTab() {
-    // 通常グッズボタン
     const tapWrap = document.getElementById('tapGoodsContainer');
     if (tapWrap) {
       const normalProducts = store.getProducts(false).filter(p => p.type === 'normal');
       if (normalProducts.length === 0) {
-        tapWrap.innerHTML = `<div class="text-small" style="padding:var(--space-sm) 0">
-          パーカーやTシャツなどの通常グッズを「商品・QR印刷」タブから追加すると、ここにワンタップ販売ボタンが並びます。
-        </div>`;
+        tapWrap.innerHTML = `<div class="text-small">パーカー等の通常グッズを「商品・QR印刷」タブから追加すると、ここに販売ボタンが表示されます。</div>`;
       } else {
         tapWrap.innerHTML = normalProducts.map(prod => {
           const vars = store.getVariants(prod);
@@ -575,13 +585,13 @@
             const cls = stock <= 0 ? 'soldout' : (stock <= (prod.lowStockThreshold || 2) ? 'low' : '');
             return `<button class="tap-item-btn ${cls}" onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','tap')">
               <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
-              <span class="tap-item-meta"><span>${formatYen(price)}</span><span>残 ${stock}</span></span>
+              <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>残 ${stock}</span></span>
             </button>`;
           }).join('');
           return `<div class="tap-product-block">
             <div class="tap-product-header">
               <span>${escHtml(prod.name)}</span>
-              <span class="text-small">${formatYen(prod.price)}〜</span>
+              <span class="text-small tnum">${formatYen(prod.price)}〜</span>
             </div>
             <div class="tap-grid">${btns}</div>
           </div>`;
@@ -589,27 +599,26 @@
       }
     }
 
-    // 直近履歴（現在の開催回・最新8件）
     const recentWrap = document.getElementById('recentSalesList');
     if (recentWrap) {
       const list = store.getSales({ sessionId: currentSessionId, includeCancelled: true }).slice(0, 8);
       if (list.length === 0) {
-        recentWrap.innerHTML = `<div class="text-small">まだこの開催回の販売履歴はありません</div>`;
+        recentWrap.innerHTML = `<div class="text-small">この開催回の販売履歴はまだありません</div>`;
       } else {
         recentWrap.innerHTML = list.map(s => `
           <div class="recent-row ${s.cancelled ? 'cancelled' : ''}">
             <div style="min-width:0;flex:1">
-              <div style="font-weight:700" class="truncate">
+              <div style="font-weight:600" class="truncate">
                 <span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span>
                 ${escHtml(s.productName)} / ${escHtml(s.variantName)}
               </div>
-              <div class="text-small" style="font-size:0.75rem">
-                ${formatTimeShort(s.timestamp)} ｜ ${escHtml(s.staffName)} ｜ ${formatYen(s.price)} ${s.qrCode ? `(${escHtml(s.qrCode)})` : ''}
+              <div class="text-small tnum" style="font-size:0.74rem">
+                ${formatTimeShort(s.timestamp)} ｜ ${escHtml(s.staffName)} ｜ ${formatYen(s.price)}${s.qrCode ? ` ｜ ${escHtml(s.qrCode)}` : ''}
               </div>
             </div>
             ${s.cancelled
-              ? `<span class="badge badge-red">取消済</span>`
-              : `<button class="btn btn-ghost btn-sm" style="color:var(--accent-red);padding:0.25rem 0.55rem" onclick="MerchApp.undoSale('${escHtml(s.id)}')">取消</button>`
+              ? `<span class="m-tag err">取消済</span>`
+              : `<button class="btn btn-ghost btn-sm" style="color:var(--m-err);padding:0.2rem 0.5rem" onclick="MerchApp.undoSale('${escHtml(s.id)}')">取消</button>`
             }
           </div>
         `).join('');
@@ -624,8 +633,8 @@
     const prevVal = filterEl ? filterEl.value : 'all';
 
     if (filterEl) {
-      filterEl.innerHTML = `<option value="all">すべての商品 (${products.length})</option>` +
-        products.map(p => `<option value="${escHtml(p.id)}" ${p.id === prevVal ? 'selected' : ''}>${p.type === 'random' ? '🎲 ' : '👕 '}${escHtml(p.name)}</option>`).join('');
+      filterEl.innerHTML = `<option value="all">すべての商品（${products.length}）</option>` +
+        products.map(p => `<option value="${escHtml(p.id)}" ${p.id === prevVal ? 'selected' : ''}>${escHtml(p.name)}（${p.type === 'random' ? 'ランダム' : '通常'}）</option>`).join('');
     }
     const targetList = (filterEl && filterEl.value && filterEl.value !== 'all')
       ? products.filter(p => p.id === filterEl.value)
@@ -635,10 +644,9 @@
     if (!wrap) return;
 
     if (products.length === 0) {
-      wrap.innerHTML = `<div class="glass-card empty-state">
-        <div class="empty-icon">📦</div>
-        <p>まだ商品が登録されていません。「商品・QR印刷」タブからランダムステッカーやグッズを追加してください。</p>
-        <button class="btn btn-primary" onclick="MerchApp.switchTab('setup')">商品を作成する</button>
+      wrap.innerHTML = `<div class="m-card empty-state" style="padding:40px 20px">
+        <p style="margin-bottom:14px">まだ商品が登録されていません。「商品・QR印刷」タブから追加してください。</p>
+        <button class="btn btn-primary btn-sm" onclick="MerchApp.switchTab('setup')">商品を追加する</button>
       </div>`;
       return;
     }
@@ -663,22 +671,22 @@
           let badge = '';
           if (box < 0) {
             cardCls = 'status-neg'; boxCls = 'box-neg';
-            badge = `<span class="badge badge-yellow">投入漏れ?</span>`;
+            badge = `<span class="m-tag warn">投入漏れ</span>`;
           } else if (box === 0) {
             cardCls = 'status-zero'; boxCls = 'box-zero';
-            badge = `<span class="badge badge-red">箱 0枚</span>`;
+            badge = `<span class="m-tag err">箱 0</span>`;
           } else if (box <= lowTh) {
             cardCls = 'status-low'; boxCls = 'box-low';
-            badge = `<span class="badge badge-yellow">残りわずか</span>`;
+            badge = `<span class="m-tag warn">残少</span>`;
           }
-          return `<div class="variant-stock-card ${cardCls}" style="border-left-color:${escHtml(v.color || '#7cb9cc')}">
+          return `<div class="variant-stock-card ${cardCls}">
             <div class="vsc-head">
               <div class="vsc-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></div>
               ${badge}
             </div>
-            <div class="vsc-nums">
+            <div class="vsc-nums tnum">
               <div class="vsc-num-box ${boxCls}"><div class="k">箱の中</div><div class="n">${box}</div></div>
-              <div class="vsc-num-box"><div class="k">手元(控え)</div><div class="n">${res}</div></div>
+              <div class="vsc-num-box"><div class="k">手元</div><div class="n">${res}</div></div>
               <div class="vsc-num-box"><div class="k">販売済</div><div class="n">${sold}</div></div>
             </div>
             <div class="vsc-actions">
@@ -689,31 +697,32 @@
           </div>`;
         }).join('');
 
-        return `<div class="glass-card mb-lg" style="padding:var(--space-lg)">
-          <div class="flex flex-wrap items-center justify-between gap-sm mb-md">
-            <div>
-              <h3 style="font-size:1.1rem">🎲 ${escHtml(prod.name)} <span class="badge badge-blue">${formatYen(prod.price)}</span></h3>
-              <div class="text-small">${vars.length}種類 ／ 箱0枚の種類: <strong style="color:${zeroCount > 0 ? 'var(--accent-red)' : 'var(--accent-green)'}">${zeroCount}種</strong></div>
+        return `<div class="m-card mb-md">
+          <div class="m-section-head">
+            <div class="flex items-center gap-sm flex-wrap">
+              <span class="m-section-title" style="font-size:1.05rem">${escHtml(prod.name)}</span>
+              <span class="m-tag accent">ランダム</span>
+              <span class="m-tag tnum">${formatYen(prod.price)}</span>
             </div>
+            <span class="m-section-sub tnum">${vars.length}種 ／ 箱0枚: <strong style="color:${zeroCount > 0 ? 'var(--m-err)' : 'var(--m-ok)'}">${zeroCount}種</strong></span>
           </div>
-          <div class="stock-summary-strip">
-            <div class="mini-stat"><div class="lbl">箱の中 合計</div><div class="val" style="color:var(--accent-blue)">${sumBox}</div></div>
-            <div class="mini-stat"><div class="lbl">手元(控え) 合計</div><div class="val">${sumReserve}</div></div>
-            <div class="mini-stat"><div class="lbl">販売済 合計</div><div class="val" style="color:var(--accent-green)">${sumSold}</div></div>
+          <div class="stock-summary-strip tnum">
+            <div class="mini-stat"><div class="lbl">箱の中</div><div class="val accent">${sumBox}</div></div>
+            <div class="mini-stat"><div class="lbl">手元（控え）</div><div class="val">${sumReserve}</div></div>
+            <div class="mini-stat"><div class="lbl">販売済</div><div class="val ok">${sumSold}</div></div>
             <div class="mini-stat"><div class="lbl">発注総数</div><div class="val">${sumTotal}</div></div>
           </div>
           <div class="bulk-bar">
-            <span style="font-size:0.84rem;font-weight:700">📦 箱へ一括投入:</span>
-            <span style="font-size:0.82rem">各種類</span>
-            <input type="number" class="form-input" id="bulkQty_${escHtml(prod.id)}" value="10" min="1">
-            <span style="font-size:0.82rem">枚</span>
+            <span style="font-size:0.82rem;font-weight:600;color:var(--m-ink-2)">箱へ一括投入</span>
+            <span style="font-size:0.8rem;color:var(--m-ink-3)">各種類</span>
+            <input type="number" class="form-input tnum" id="bulkQty_${escHtml(prod.id)}" value="10" min="1">
+            <span style="font-size:0.8rem;color:var(--m-ink-3)">枚</span>
             <button class="btn btn-primary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', false)">全種を一括投入</button>
-            <button class="btn btn-secondary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', true)">箱0枚の種類だけ補充</button>
+            <button class="btn btn-secondary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', true)">箱0枚のみ補充</button>
           </div>
           <div class="variant-stock-grid">${cards}</div>
         </div>`;
       } else {
-        // 通常グッズ
         const sumStock = vars.reduce((a, v) => a + (v.stock || 0), 0);
         const sumSold = vars.reduce((a, v) => a + (v.soldCount || 0), 0);
         const sumTotal = vars.reduce((a, v) => a + (v.totalStock || 0), 0);
@@ -723,50 +732,51 @@
           const price = store.getVariantPrice(prod, v);
           const cardCls = st < 0 ? 'status-neg' : (st === 0 ? 'status-zero' : (st <= lowTh ? 'status-low' : ''));
           const numCls = st < 0 ? 'box-neg' : (st === 0 ? 'box-zero' : (st <= lowTh ? 'box-low' : 'box-ok'));
-          return `<div class="variant-stock-card ${cardCls}" style="border-left-color:${escHtml(v.color || '#7cb9cc')}">
+          return `<div class="variant-stock-card ${cardCls}">
             <div class="vsc-head">
               <div class="vsc-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span>${escHtml(v.name)}</div>
-              <span class="text-small">${formatYen(price)}</span>
+              <span class="text-small tnum">${formatYen(price)}</span>
             </div>
-            <div class="vsc-nums" style="grid-template-columns:repeat(2,1fr)">
-              <div class="vsc-num-box ${numCls}"><div class="k">現在在庫</div><div class="n">${st}</div></div>
+            <div class="vsc-nums tnum" style="grid-template-columns:repeat(2,1fr)">
+              <div class="vsc-num-box ${numCls}"><div class="k">在庫</div><div class="n">${st}</div></div>
               <div class="vsc-num-box"><div class="k">販売済</div><div class="n">${sold}</div></div>
             </div>
             <div class="vsc-actions">
-              <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',1)">+1 追加</button>
-              <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',5)">+5 追加</button>
-              <button class="btn btn-ghost btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',-1)">-1 減少</button>
+              <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',1)">+1</button>
+              <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',5)">+5</button>
+              <button class="btn btn-ghost btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',-1)">-1</button>
             </div>
           </div>`;
         }).join('');
 
-        return `<div class="glass-card mb-lg" style="padding:var(--space-lg)">
-          <div class="flex flex-wrap items-center justify-between gap-sm mb-md">
-            <div>
-              <h3 style="font-size:1.1rem">👕 ${escHtml(prod.name)} <span class="badge badge-green">${formatYen(prod.price)}</span></h3>
-              <div class="text-small">現在在庫 ${sumStock} ／ 販売済 ${sumSold} ／ 初期総数 ${sumTotal}</div>
+        return `<div class="m-card mb-md">
+          <div class="m-section-head">
+            <div class="flex items-center gap-sm flex-wrap">
+              <span class="m-section-title" style="font-size:1.05rem">${escHtml(prod.name)}</span>
+              <span class="m-tag ok">通常</span>
+              <span class="m-tag tnum">${formatYen(prod.price)}</span>
             </div>
+            <span class="m-section-sub tnum">在庫 ${sumStock} ／ 販売済 ${sumSold} ／ 総数 ${sumTotal}</span>
           </div>
           <div class="variant-stock-grid">${cards}</div>
         </div>`;
       }
     }).join('');
 
-    // 操作ログ
     const logsWrap = document.getElementById('stockLogsContainer');
     if (logsWrap) {
       const logs = store.getStockLogs(50);
       if (logs.length === 0) {
-        logsWrap.innerHTML = `<div class="text-small">まだ在庫操作の履歴はありません</div>`;
+        logsWrap.innerHTML = `<div class="text-small">操作履歴はありません</div>`;
       } else {
         const actLabel = { inject: '箱へ投入', return: '控えへ回収', adjust: '在庫調整' };
         logsWrap.innerHTML = `<table class="data-table">
           <thead><tr><th>日時</th><th>商品 / 種類</th><th>操作</th><th>枚数</th><th>担当</th></tr></thead>
           <tbody>${logs.map(l => `<tr>
-            <td style="white-space:nowrap">${formatDateTime(l.timestamp)}</td>
+            <td class="tnum" style="white-space:nowrap">${formatDateTime(l.timestamp)}</td>
             <td>${escHtml(l.productName)} / ${escHtml(l.variantName)}</td>
-            <td>${actLabel[l.action] || l.action} ${l.note ? `<span class="text-small">(${escHtml(l.note)})</span>` : ''}</td>
-            <td style="font-weight:700;font-family:var(--font-mono)">${l.qty > 0 ? '+' + l.qty : l.qty}</td>
+            <td>${actLabel[l.action] || l.action}${l.note ? ` <span class="text-small">(${escHtml(l.note)})</span>` : ''}</td>
+            <td class="tnum" style="font-weight:700">${l.qty > 0 ? '+' + l.qty : l.qty}</td>
             <td>${escHtml(l.staffName)}</td>
           </tr>`).join('')}</tbody>
         </table>`;
@@ -777,7 +787,7 @@
   async function moveVariantBox(prodId, varId, qty) {
     const r = await store.moveToBox(prodId, varId, qty, currentStaffName, qty > 0 ? '個別補充' : '個別回収');
     if (r.moved === 0) {
-      showToast(qty > 0 ? '手元（控え）の在庫が0枚です' : '箱の中の在庫が0枚です', 'error');
+      showToast(qty > 0 ? '手元在庫が0枚です' : '箱在庫が0枚です', 'error');
     } else {
       showToast(r.moved > 0 ? `箱へ +${r.moved}枚 投入しました` : `控えへ ${Math.abs(r.moved)}枚 回収しました`, 'success');
     }
@@ -792,10 +802,10 @@
     }
     const r = await store.bulkMoveToBox(prodId, qty, currentStaffName, onlyZeroBox);
     if (r.totalMoved === 0) {
-      showToast(onlyZeroBox ? '補充できる「箱0枚」の種類がありませんでした' : '手元（控え）の在庫が不足しています', 'info');
+      showToast(onlyZeroBox ? '補充対象の箱0枚種類がありませんでした' : '手元在庫が不足しています', 'info');
     } else {
       const note = r.partialTypes > 0 ? `（${r.partialTypes}種は控え残数まで投入）` : '';
-      showToast(`${r.movedTypes}種類に合計 ${r.totalMoved}枚 を箱へ投入しました${note}`, 'success');
+      showToast(`${r.movedTypes}種に計${r.totalMoved}枚投入しました${note}`, 'success');
     }
   }
 
@@ -806,7 +816,6 @@
 
   // --- Render Sales Tab ---
   function renderSalesTab() {
-    const sessions = store.getSessions();
     const products = store.getProducts(true);
     const allSales = Object.values(store.getState().sales || {});
     const staffNames = Array.from(new Set([
@@ -824,11 +833,10 @@
     const prevProd = fProd ? (fProd.value || 'all') : 'all';
 
     if (fSess) {
-      fSess.innerHTML = `<option value="all" ${prevSess === 'all' ? 'selected' : ''}>全期間（累計）</option>` +
-        sessions.map(s => `<option value="${escHtml(s.id)}" ${s.id === prevSess ? 'selected' : ''}>${escHtml(s.name)}</option>`).join('');
+      fSess.innerHTML = buildSessionOptionsHtml(prevSess, true);
     }
     if (fStaff) {
-      fStaff.innerHTML = `<option value="all">全レジ・スタッフ</option>` +
+      fStaff.innerHTML = `<option value="all">全担当レジ</option>` +
         staffNames.map(n => `<option value="${escHtml(n)}" ${n === prevStaff ? 'selected' : ''}>${escHtml(n)}</option>`).join('');
     }
     if (fProd) {
@@ -851,18 +859,16 @@
     const totalQty = validSales.length;
     const qrQty = validSales.filter(s => s.method === 'qr').length;
 
-    // KPI
     const kpi = document.getElementById('salesKpiGrid');
     if (kpi) {
       kpi.innerHTML = `
-        <div class="kpi-card"><div class="k">売上合計</div><div class="v" style="color:var(--accent-green)">${formatYen(totalRev)}</div></div>
-        <div class="kpi-card"><div class="k">販売点数</div><div class="v">${totalQty}点</div></div>
-        <div class="kpi-card"><div class="k">QRスキャン販売</div><div class="v">${qrQty}点</div></div>
-        <div class="kpi-card"><div class="k">取り消し件数</div><div class="v" style="color:var(--text-muted)">${cancelledCount}件</div></div>
+        <div class="kpi-card primary"><div class="k">売上合計</div><div class="v tnum">${formatYen(totalRev)}</div></div>
+        <div class="kpi-card"><div class="k">販売点数</div><div class="v tnum">${totalQty}点</div></div>
+        <div class="kpi-card"><div class="k">QR販売</div><div class="v tnum">${qrQty}点</div></div>
+        <div class="kpi-card"><div class="k">取り消し</div><div class="v tnum" style="color:var(--m-ink-3)">${cancelledCount}件</div></div>
       `;
     }
 
-    // スタッフ／レジ別集計
     const byStaff = {};
     validSales.forEach(s => {
       const k = s.staffName || '不明';
@@ -877,19 +883,18 @@
         staffWrap.innerHTML = `<div class="text-small">売上データがありません</div>`;
       } else {
         staffWrap.innerHTML = `<table class="data-table">
-          <thead><tr><th>レジ・スタッフ</th><th style="text-align:right">点数</th><th style="text-align:right">売上合計（現金目安）</th></tr></thead>
+          <thead><tr><th>担当レジ</th><th style="text-align:right">点数</th><th style="text-align:right">売上合計</th></tr></thead>
           <tbody>
             ${staffRows.map(r => `<tr>
-              <td style="font-weight:700">${escHtml(r.staff)}</td>
-              <td style="text-align:right;font-family:var(--font-mono)">${r.count}点</td>
-              <td style="text-align:right;font-family:var(--font-mono);font-weight:700">${formatYen(r.amount)}</td>
+              <td style="font-weight:600">${escHtml(r.staff)}</td>
+              <td class="tnum" style="text-align:right">${r.count}点</td>
+              <td class="tnum" style="text-align:right;font-weight:700">${formatYen(r.amount)}</td>
             </tr>`).join('')}
           </tbody>
         </table>`;
       }
     }
 
-    // 商品・種類別ランキング
     const byVar = {};
     validSales.forEach(s => {
       const k = `${s.productId}::${s.variantId}`;
@@ -905,10 +910,10 @@
         varWrap.innerHTML = `<div class="text-small">売上データがありません</div>`;
       } else {
         varWrap.innerHTML = varRows.slice(0, 25).map(r => `
-          <div style="margin-bottom:8px">
-            <div class="flex justify-between" style="font-size:0.84rem">
+          <div style="margin-bottom:10px">
+            <div class="flex justify-between" style="font-size:0.83rem">
               <span class="truncate"><span class="color-dot" style="background:${escHtml(r.color)}"></span> ${escHtml(r.label)}</span>
-              <span style="font-family:var(--font-mono);white-space:nowrap;margin-left:8px"><strong>${r.count}点</strong> (${formatYen(r.amount)})</span>
+              <span class="tnum" style="white-space:nowrap;margin-left:8px"><strong>${r.count}点</strong> · ${formatYen(r.amount)}</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${Math.round((r.count / maxCnt) * 100)}%;background:${escHtml(r.color)}"></div></div>
           </div>
@@ -916,28 +921,26 @@
       }
     }
 
-    // 履歴テーブル
     const histWrap = document.getElementById('salesHistoryContainer');
     const cntEl = document.getElementById('salesHistoryCount');
-    if (cntEl) cntEl.textContent = `${displaySales.length}件表示`;
+    if (cntEl) cntEl.textContent = `${displaySales.length}件`;
     if (histWrap) {
       if (displaySales.length === 0) {
         histWrap.innerHTML = `<div class="text-small">該当する販売履歴はありません</div>`;
       } else {
-        const sessMap = store.getState().sessions || {};
         histWrap.innerHTML = `<table class="data-table">
-          <thead><tr><th>日時</th><th>開催回</th><th>商品 / 種類</th><th>方法</th><th>レジ</th><th style="text-align:right">金額</th><th>操作</th></tr></thead>
+          <thead><tr><th>日時</th><th>開催回</th><th>商品 / 種類</th><th>方法</th><th>担当</th><th style="text-align:right">金額</th><th style="text-align:center">操作</th></tr></thead>
           <tbody>${displaySales.slice(0, 200).map(s => `
-            <tr style="${s.cancelled ? 'opacity:0.5;text-decoration:line-through' : ''}">
-              <td style="white-space:nowrap">${formatDateTime(s.timestamp)}</td>
-              <td>${escHtml((sessMap[s.sessionId] && sessMap[s.sessionId].name) || '-')}</td>
+            <tr style="${s.cancelled ? 'opacity:0.48;text-decoration:line-through' : ''}">
+              <td class="tnum" style="white-space:nowrap">${formatDateTime(s.timestamp)}</td>
+              <td>${escHtml(store.getSessionName(s.sessionId, s.sessionName))}</td>
               <td><span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span> ${escHtml(s.productName)} / ${escHtml(s.variantName)}</td>
-              <td>${s.method === 'qr' ? `QR (${escHtml(s.qrCode || '')})` : (s.method === 'tap' ? 'タップ' : '手動')}</td>
+              <td class="tnum">${s.method === 'qr' ? `QR (${escHtml(s.qrCode || '')})` : (s.method === 'tap' ? 'タップ' : '手動')}</td>
               <td>${escHtml(s.staffName)}</td>
-              <td style="text-align:right;font-family:var(--font-mono)">${formatYen(s.price)}</td>
-              <td>${s.cancelled
-                ? `<span class="badge badge-red">取消済</span>`
-                : `<button class="btn btn-ghost btn-sm" style="color:var(--accent-red);padding:0.2rem 0.5rem" onclick="MerchApp.undoSale('${escHtml(s.id)}')">取消</button>`
+              <td class="tnum" style="text-align:right;font-weight:600">${formatYen(s.price)}</td>
+              <td style="text-align:center">${s.cancelled
+                ? `<span class="m-tag err">取消済</span>`
+                : `<button class="btn btn-ghost btn-sm" style="color:var(--m-err);padding:0.2rem 0.5rem" onclick="MerchApp.undoSale('${escHtml(s.id)}')">取消</button>`
               }</td>
             </tr>
           `).join('')}</tbody>
@@ -958,7 +961,7 @@
     showToast(`${count}件の売上CSVをダウンロードしました`, 'success');
   }
 
-  // --- Setup Tab (商品編集 & QRテンプレート印刷) ---
+  // --- Setup Tab ---
   function isEditingSetupInput() {
     const active = document.activeElement;
     const setupList = document.getElementById('setupProductsList');
@@ -966,9 +969,7 @@
   }
 
   function renderSetupTab(force = false) {
-    if (force || !isEditingSetupInput()) {
-      renderSetupProductsList();
-    }
+    if (force || !isEditingSetupInput()) renderSetupProductsList();
     renderQrSection();
   }
 
@@ -977,9 +978,7 @@
     if (!wrap) return;
     const products = store.getProducts(true);
     if (products.length === 0) {
-      wrap.innerHTML = `<div class="empty-state" style="padding:var(--space-xl)">
-        <p>商品がまだありません。右上の「✨ ステッカー15種×100枚を作成」または「＋ 新しいグッズを追加」から始めてください。</p>
-      </div>`;
+      wrap.innerHTML = `<div class="text-small" style="padding:20px 0;text-align:center">商品がまだありません。右上のボタンから追加してください。</div>`;
       return;
     }
 
@@ -991,38 +990,38 @@
         return `<tr>
           <td><input type="color" value="${escHtml(v.color || '#7cb9cc')}" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{color:this.value})"></td>
           <td><input type="text" class="form-input" value="${escHtml(v.name)}" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{name:this.value})"></td>
-          <td style="width:95px"><input type="number" class="form-input" value="${v.totalStock}" min="0" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{totalStock:this.value})"></td>
-          <td style="width:100px"><input type="number" class="form-input" value="${v.priceOverride != null ? v.priceOverride : ''}" placeholder="${prod.price}" min="0" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{priceOverride:this.value})"></td>
-          <td style="white-space:nowrap;font-size:0.78rem;color:var(--text-secondary)">
+          <td style="width:90px"><input type="number" class="form-input tnum" value="${v.totalStock}" min="0" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{totalStock:this.value})"></td>
+          <td style="width:96px"><input type="number" class="form-input tnum" value="${v.priceOverride != null ? v.priceOverride : ''}" placeholder="${prod.price}" min="0" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{priceOverride:this.value})"></td>
+          <td class="tnum" style="white-space:nowrap;font-size:0.76rem;color:var(--m-ink-2)">
             ${prod.type === 'random' ? `箱${v.boxStock} / 控${v.reserveStock} / 売${v.soldCount}` : `残${v.stock} / 売${v.soldCount}`}
-            ${qc.total > 0 ? `<br>QR:${qc.available}有効/${qc.sold}済` : ''}
+            ${qc.total > 0 ? `<br>QR: 有効${qc.available} / 済${qc.sold}` : ''}
           </td>
-          <td><button class="btn btn-ghost btn-sm" style="color:var(--accent-red)" onclick="MerchApp.removeVariant('${escHtml(prod.id)}','${escHtml(v.id)}')" title="削除">✕</button></td>
+          <td><button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.removeVariant('${escHtml(prod.id)}','${escHtml(v.id)}')" title="削除">✕</button></td>
         </tr>`;
       }).join('');
 
-      return `<details class="mb-md" style="border:1px solid var(--border-color);border-radius:var(--radius-md);padding:var(--space-md);background:var(--bg-primary);${prod.archived ? 'opacity:0.65' : ''}" ${!prod.archived ? 'open' : ''}>
-        <summary style="cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;list-style:none">
-          <div style="font-weight:700">
-            ${prod.type === 'random' ? '🎲' : '👕'} ${escHtml(prod.name)}
-            <span class="badge ${prod.type === 'random' ? 'badge-blue' : 'badge-green'}">${prod.type === 'random' ? 'ランダム/箱あり' : '通常グッズ'}</span>
-            ${prod.archived ? `<span class="badge badge-red">アーカイブ中</span>` : ''}
-            <span class="text-small" style="margin-left:6px">${formatYen(prod.price)} ／ ${vars.length}種類</span>
+      return `<details class="prod-accordion" style="${prod.archived ? 'opacity:0.6' : ''}" ${!prod.archived ? 'open' : ''}>
+        <summary>
+          <div class="flex items-center gap-sm flex-wrap">
+            <span>${escHtml(prod.name)}</span>
+            <span class="m-tag ${prod.type === 'random' ? 'accent' : 'ok'}">${prod.type === 'random' ? 'ランダム' : '通常'}</span>
+            ${prod.archived ? `<span class="m-tag err">アーカイブ</span>` : ''}
           </div>
+          <span class="m-section-sub tnum">${formatYen(prod.price)} · ${vars.length}種</span>
         </summary>
-        <div class="mt-md">
+        <div class="prod-accordion-body">
           <div class="form-row mb-md">
             <div>
-              <label class="form-label" style="margin-bottom:3px;font-size:0.78rem">商品名</label>
-              <input type="text" class="form-input" value="${escHtml(prod.name)}" onchange="MerchApp.editProductMeta('${escHtml(prod.id)}',{name:this.value})">
+              <label class="m-label-xs">商品名</label>
+              <input type="text" class="form-input" style="height:34px;padding:0 10px;font-size:0.86rem" value="${escHtml(prod.name)}" onchange="MerchApp.editProductMeta('${escHtml(prod.id)}',{name:this.value})">
             </div>
             <div>
-              <label class="form-label" style="margin-bottom:3px;font-size:0.78rem">基本単価（円）</label>
-              <input type="number" class="form-input" value="${prod.price}" min="0" step="50" onchange="MerchApp.editProductMeta('${escHtml(prod.id)}',{price:this.value})">
+              <label class="m-label-xs">基本単価（円）</label>
+              <input type="number" class="form-input tnum" style="height:34px;padding:0 10px;font-size:0.86rem" value="${prod.price}" min="0" step="50" onchange="MerchApp.editProductMeta('${escHtml(prod.id)}',{price:this.value})">
             </div>
             <div>
-              <label class="form-label" style="margin-bottom:3px;font-size:0.78rem">残りわずか警告（枚以下）</label>
-              <input type="number" class="form-input" value="${prod.lowStockThreshold ?? 2}" min="0" onchange="MerchApp.editProductMeta('${escHtml(prod.id)}',{lowStockThreshold:this.value})">
+              <label class="m-label-xs">残少アラート閾値（枚以下）</label>
+              <input type="number" class="form-input tnum" style="height:34px;padding:0 10px;font-size:0.86rem" value="${prod.lowStockThreshold ?? 2}" min="0" onchange="MerchApp.editProductMeta('${escHtml(prod.id)}',{lowStockThreshold:this.value})">
             </div>
           </div>
 
@@ -1034,10 +1033,10 @@
           </div>
 
           <div class="flex flex-wrap justify-between gap-sm mt-sm">
-            <button class="btn btn-secondary btn-sm" onclick="MerchApp.addQuickVariant('${escHtml(prod.id)}')">＋ 種類・サイズを追加</button>
+            <button class="btn btn-secondary btn-sm" onclick="MerchApp.addQuickVariant('${escHtml(prod.id)}')">種類・サイズを追加</button>
             <div class="flex gap-xs">
-              <button class="btn btn-ghost btn-sm" onclick="MerchApp.toggleArchiveProduct('${escHtml(prod.id)}', ${!prod.archived})">${prod.archived ? 'アーカイブ解除' : '非表示（アーカイブ）'}</button>
-              <button class="btn btn-danger btn-sm" onclick="MerchApp.removeProduct('${escHtml(prod.id)}')">商品を削除</button>
+              <button class="btn btn-ghost btn-sm" onclick="MerchApp.toggleArchiveProduct('${escHtml(prod.id)}', ${!prod.archived})">${prod.archived ? 'アーカイブ解除' : 'アーカイブ'}</button>
+              <button class="btn btn-danger btn-sm" onclick="MerchApp.removeProduct('${escHtml(prod.id)}')">削除</button>
             </div>
           </div>
         </div>
@@ -1047,7 +1046,7 @@
 
   async function quickCreateSticker15() {
     const p = await store.createStickerPreset(300, 15, 100);
-    showToast(`「${p.name}」（15種×100枚）を作成しました！`, 'success');
+    showToast(`「${p.name}」（15種×100枚）を作成しました`, 'success');
     renderSetupTab(true);
   }
 
@@ -1088,7 +1087,7 @@
 
     await store.createProduct({ name, type, price, variants });
     closeModal('productModal');
-    showToast(`商品「${name}」を追加しました`, 'success');
+    showToast(`「${name}」を追加しました`, 'success');
     renderSetupTab(true);
   }
 
@@ -1148,10 +1147,9 @@
     if (prodSel) {
       const prev = prodSel.value;
       prodSel.innerHTML = products.length
-        ? products.map(p => `<option value="${escHtml(p.id)}" ${p.id === prev ? 'selected' : ''}>${p.type === 'random' ? '🎲 ' : '👕 '}${escHtml(p.name)}（${p.type === 'random' ? '個別ユニークQR' : '固定QR'}）</option>`).join('')
+        ? products.map(p => `<option value="${escHtml(p.id)}" ${p.id === prev ? 'selected' : ''}>${escHtml(p.name)}（${p.type === 'random' ? '個別QR' : '固定QR'}）</option>`).join('')
         : `<option value="">（先に商品を追加してください）</option>`;
     }
-
     renderQrCountSelector();
     renderQrTemplateGrids();
     renderQrPreview();
@@ -1171,39 +1169,32 @@
     if (!wrap || !prodSel) return;
     const prod = store.getState().products[prodSel.value];
     const normalOptWrap = document.getElementById('qrOptNormalLabelWrap');
-    if (normalOptWrap) {
-      normalOptWrap.style.display = (prod && prod.type === 'normal') ? 'flex' : 'none';
-    }
-    if (!prod) {
-      wrap.innerHTML = '';
-      return;
-    }
+    if (normalOptWrap) normalOptWrap.style.display = (prod && prod.type === 'normal') ? 'flex' : 'none';
+    if (!prod) { wrap.innerHTML = ''; return; }
+
     const vars = store.getVariants(prod);
     const qrCounts = store.getQrCountsByVariant(prod.id);
     const defaultQty = prod.type === 'random' ? 20 : 1;
 
-    vars.forEach(v => {
-      if (qrBatchCounts[v.id] === undefined) qrBatchCounts[v.id] = defaultQty;
-    });
-
+    vars.forEach(v => { if (qrBatchCounts[v.id] === undefined) qrBatchCounts[v.id] = defaultQty; });
     const totalSelected = vars.reduce((a, v) => a + (parseInt(qrBatchCounts[v.id], 10) || 0), 0);
 
     wrap.innerHTML = `
       <div class="bulk-bar" style="margin-bottom:8px">
-        <span style="font-size:0.84rem;font-weight:700">発行枚数（合計 ${totalSelected}枚）:</span>
-        <input type="number" class="form-input" id="qrBulkAllCount" value="${defaultQty}" min="0" max="500">
-        <button class="btn btn-secondary btn-sm" onclick="MerchApp.setAllQrCounts()">全種類に一括セット</button>
+        <span class="tnum" style="font-size:0.82rem;font-weight:700">発行枚数（計 ${totalSelected}枚）</span>
+        <input type="number" class="form-input tnum" id="qrBulkAllCount" value="${defaultQty}" min="0" max="500">
+        <button class="btn btn-secondary btn-sm" onclick="MerchApp.setAllQrCounts()">全種に一括セット</button>
         ${prod.type === 'random' ? `<button class="btn btn-ghost btn-sm" onclick="MerchApp.setRemainingQrCounts()">未発行分を自動セット</button>` : ''}
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:6px">
         ${vars.map(v => {
           const issued = (qrCounts[v.id] && (qrCounts[v.id].available + qrCounts[v.id].sold)) || 0;
-          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--bg-primary)">
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border:1px solid var(--m-border);border-radius:7px;background:var(--m-subtle)">
             <div style="min-width:0;font-size:0.8rem">
               <div class="truncate" style="font-weight:600"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span> ${escHtml(v.name)}</div>
-              <div style="font-size:0.7rem;color:var(--text-muted)">発行済 ${issued} / 総数 ${v.totalStock}</div>
+              <div class="tnum" style="font-size:0.7rem;color:var(--m-ink-3)">発行済 ${issued} / 総数 ${v.totalStock}</div>
             </div>
-            <input type="number" class="form-input" style="width:62px;padding:0.28rem 0.4rem;text-align:center;font-size:0.84rem" min="0" max="500"
+            <input type="number" class="form-input tnum" style="width:58px;height:30px;padding:0 6px;text-align:center;font-size:0.83rem" min="0" max="500"
               value="${qrBatchCounts[v.id] ?? 0}" onchange="MerchApp.setSingleQrCount('${escHtml(v.id)}', this.value)">
           </div>`;
         }).join('')}
@@ -1243,9 +1234,9 @@
       const allTpls = store.getAllQrTemplates();
       paperGrid.innerHTML = allTpls.map(t => `
         <button type="button" class="qr-tpl-card ${t.id === selectedPaperTplId ? 'selected' : ''}" onclick="MerchApp.selectPaperTemplate('${escHtml(t.id)}')">
-          <div class="flex justify-between items-center">
+          <div class="flex justify-between items-center gap-xs">
             <span class="t-name">${escHtml(t.name)}</span>
-            ${t.isCustom ? `<span style="color:var(--accent-red);font-size:0.75rem" onclick="event.stopPropagation(); MerchApp.deleteCustomTpl('${escHtml(t.id)}')">削除</span>` : ''}
+            ${t.isCustom ? `<span style="color:var(--m-err);font-size:0.74rem" onclick="event.stopPropagation(); MerchApp.deleteCustomTpl('${escHtml(t.id)}')">削除</span>` : ''}
           </div>
           <div class="t-desc">${escHtml(t.desc || `${t.labelWidth}×${t.labelHeight}mm / ${t.cols}×${t.rows}`)}</div>
         </button>
@@ -1338,14 +1329,14 @@
     });
     selectedPaperTplId = saved.id;
     if (nameInput) nameInput.value = '';
-    showToast(`マイテンプレート「${name}」を保存しました`, 'success');
+    showToast(`テンプレート「${name}」を保存しました`, 'success');
     renderQrTemplateGrids();
   }
 
   async function deleteCustomTpl(id) {
     await store.deleteCustomQrTemplate(id);
     if (selectedPaperTplId === id) selectPaperTemplate('aone_65');
-    showToast('カスタムテンプレートを削除しました', 'info');
+    showToast('テンプレートを削除しました', 'info');
     renderQrTemplateGrids();
   }
 
@@ -1393,7 +1384,7 @@
       style="width:${c.labelWidth}mm;height:${c.labelHeight}mm;flex-direction:${isHorizontal ? 'row' : 'column'};gap:${isHorizontal ? '1.8mm' : '0.6mm'}">
       ${inner}
     </div>
-    <div class="text-small mt-xs">${c.labelWidth}×${c.labelHeight}mm ／ QR ${c.qrSize}mm角 ／ 1ページ ${c.cols * c.rows}面</div>`;
+    <div class="text-small tnum mt-xs">${c.labelWidth}×${c.labelHeight}mm · QR ${c.qrSize}mm · 1ページ ${c.cols * c.rows}面</div>`;
   }
 
   function renderPrintSheets(items, prod, isAlignmentTest = false) {
@@ -1401,7 +1392,6 @@
     const pagePerVar = Boolean(document.getElementById('qrOptPagePerVariant') && document.getElementById('qrOptPagePerVariant').checked);
     const showBorder = isAlignmentTest || Boolean(document.getElementById('qrOptShowBorder') && document.getElementById('qrOptShowBorder').checked);
     const brandText = (document.getElementById('qrBrandText') && document.getElementById('qrBrandText').value) || 'SmileRT';
-    // ランダム商品は絶対にシール本体へ種類名を印字しない（ネタバレ完全防止）
     const showVarName = Boolean(!isAlignmentTest && prod && prod.type === 'normal' && document.getElementById('qrOptShowVariantName') && document.getElementById('qrOptShowVariantName').checked);
 
     const dynStyle = document.getElementById('dynamicPrintPageStyle');
@@ -1417,7 +1407,7 @@
       for (let i = 0; i < perPage; i++) {
         testItems.push({ code: (i === 0 || i === perPage - 1) ? 'SRTEST01' : '', variantId: '', isSample: (i === 0 || i === perPage - 1) });
       }
-      groups.push({ header: `【位置合わせテスト】 ${c.name} (${c.labelWidth}×${c.labelHeight}mm / 補正X:${c.offsetX}mm Y:${c.offsetY}mm)`, items: testItems });
+      groups.push({ header: `[位置合わせテスト] ${c.name} (${c.labelWidth}×${c.labelHeight}mm / 補正X:${c.offsetX}mm Y:${c.offsetY}mm)`, items: testItems });
     } else if (pagePerVar && prod) {
       const byVar = new Map();
       items.forEach(it => {
@@ -1426,7 +1416,7 @@
       });
       byVar.forEach((arr, vid) => {
         const v = prod.variants && prod.variants[vid];
-        groups.push({ header: `【貼付ガイド】 ${prod.name} ／ ${v ? v.name : vid}（計${arr.length}枚）`, items: arr });
+        groups.push({ header: `[貼付ガイド] ${prod.name} / ${v ? v.name : vid}（計${arr.length}枚）`, items: arr });
       });
     } else {
       groups.push({ header: prod ? `${prod.name}（計${items.length}枚）` : '', items });
@@ -1492,7 +1482,7 @@
         note
       });
       const pages = renderPrintSheets(batch.codes, prod, false);
-      showToast(`${batch.totalCount}枚のQRを発行しました（全${pages}ページ）。印刷ダイアログを開きます`, 'success');
+      showToast(`${batch.totalCount}枚のQRを発行しました（全${pages}ページ）`, 'success');
       renderSetupTab(true);
       setTimeout(() => global.print(), 200);
     } catch (e) {
@@ -1513,7 +1503,7 @@
         note
       });
       store.exportTepraCsv(batch.id);
-      showToast(`${batch.totalCount}枚のQRを発行し、テプラ流し込み用CSVを出力しました`, 'success');
+      showToast(`${batch.totalCount}枚のテプラ用CSVを出力しました`, 'success');
       renderSetupTab(true);
     } catch (e) {
       showToast(e.message, 'error');
@@ -1522,7 +1512,7 @@
 
   function printAlignmentTest() {
     renderPrintSheets([], null, true);
-    showToast('位置合わせテストシートを印刷します（QRは発行されません）', 'info');
+    showToast('位置合わせテストを印刷します（QR未発行）', 'info');
     setTimeout(() => global.print(), 150);
   }
 
@@ -1538,16 +1528,16 @@
   function exportBatchTepra(batchId) {
     try {
       const cnt = store.exportTepraCsv(batchId);
-      showToast(`${cnt}件のテプラ用CSVをダウンロードしました`, 'success');
+      showToast(`${cnt}件のテプラ用CSVを出力しました`, 'success');
     } catch (e) {
       showToast(e.message, 'error');
     }
   }
 
   async function voidBatch(batchId) {
-    if (!confirm('このバッチ内の未販売QRコードをすべて無効化しますか？（販売済みの履歴は残ります）')) return;
+    if (!confirm('このバッチ内の未販売QRコードを無効化しますか？（販売済みの履歴は残ります）')) return;
     await store.voidBatch(batchId);
-    showToast('バッチ内の未販売QRを無効化しました', 'info');
+    showToast('未販売QRを無効化しました', 'info');
     renderQrBatchesList();
   }
 
@@ -1557,21 +1547,21 @@
     const prodSel = document.getElementById('qrProductSelect');
     const batches = store.getBatches(prodSel ? prodSel.value : '');
     if (batches.length === 0) {
-      wrap.innerHTML = `<div class="text-small">この商品の発行済みQRバッチはまだありません</div>`;
+      wrap.innerHTML = `<div class="text-small">発行済みバッチはまだありません</div>`;
       return;
     }
     wrap.innerHTML = `<table class="data-table">
       <thead><tr><th>発行日時</th><th>種別</th><th>枚数</th><th>メモ</th><th>操作</th></tr></thead>
       <tbody>${batches.map(b => `
-        <tr style="${b.voided ? 'opacity:0.55' : ''}">
-          <td style="white-space:nowrap">${formatDateTime(b.createdAt)}</td>
-          <td>${b.kind === 'unique' ? '個別QR' : '固定QR'} ${b.voided ? '<span class="badge badge-red">無効</span>' : ''}</td>
-          <td style="font-family:var(--font-mono);font-weight:700">${b.totalCount}枚</td>
+        <tr style="${b.voided ? 'opacity:0.5' : ''}">
+          <td class="tnum" style="white-space:nowrap">${formatDateTime(b.createdAt)}</td>
+          <td>${b.kind === 'unique' ? '個別QR' : '固定QR'} ${b.voided ? '<span class="m-tag err">無効</span>' : ''}</td>
+          <td class="tnum" style="font-weight:700">${b.totalCount}枚</td>
           <td>${escHtml(b.note || '-')}</td>
           <td style="white-space:nowrap">
-            <button class="btn btn-secondary btn-sm" onclick="MerchApp.reprintBatch('${escHtml(b.id)}')">🖨️ 再印刷</button>
-            <button class="btn btn-ghost btn-sm" onclick="MerchApp.exportBatchTepra('${escHtml(b.id)}')">📄 CSV</button>
-            ${!b.voided && b.kind === 'unique' ? `<button class="btn btn-ghost btn-sm" style="color:var(--accent-red)" onclick="MerchApp.voidBatch('${escHtml(b.id)}')">無効化</button>` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="MerchApp.reprintBatch('${escHtml(b.id)}')">再印刷</button>
+            <button class="btn btn-ghost btn-sm" onclick="MerchApp.exportBatchTepra('${escHtml(b.id)}')">CSV</button>
+            ${!b.voided && b.kind === 'unique' ? `<button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.voidBatch('${escHtml(b.id)}')">無効化</button>` : ''}
           </td>
         </tr>
       `).join('')}</tbody>
@@ -1589,16 +1579,36 @@
   function renderSessionManageList() {
     const wrap = document.getElementById('sessionManageList');
     if (!wrap) return;
-    const sessions = store.getSessions();
-    wrap.innerHTML = sessions.map(s => `
-      <div class="recent-row mb-xs">
-        <div><strong>${escHtml(s.name)}</strong> <span class="text-small">(${escHtml(s.date || '')})</span></div>
-        <div class="flex gap-xs">
-          ${s.id === currentSessionId ? `<span class="badge badge-green">選択中</span>` : `<button class="btn btn-secondary btn-sm" onclick="MerchApp.selectSession('${escHtml(s.id)}'); MerchApp.closeModal('sessionModal')">選択</button>`}
-          ${sessions.length > 1 ? `<button class="btn btn-ghost btn-sm" style="color:var(--accent-red)" onclick="MerchApp.deleteSession('${escHtml(s.id)}')">削除</button>` : ''}
+    const adminSessions = store.getAdminSessions();
+    const customSessions = store.getCustomSessions();
+    const totalCount = adminSessions.length + customSessions.length;
+
+    const renderRow = (s) => `
+      <div class="recent-row">
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:600" class="truncate">${escHtml(s.name)}</div>
+          <div class="text-small tnum" style="font-size:0.74rem">${escHtml(s.date || '日付未設定')}${s.venue ? ` · ${escHtml(s.venue)}` : ''}</div>
+        </div>
+        <div class="flex items-center gap-xs">
+          ${s.source === 'admin' ? `<span class="m-tag accent">管理連携</span>` : ''}
+          ${s.id === currentSessionId
+            ? `<span class="m-tag ok">選択中</span>`
+            : `<button class="btn btn-secondary btn-sm" onclick="MerchApp.selectSession('${escHtml(s.id)}'); MerchApp.closeModal('sessionModal')">選択</button>`}
+          ${s.source === 'custom' && totalCount > 1
+            ? `<button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.deleteSession('${escHtml(s.id)}')">削除</button>`
+            : ''}
         </div>
       </div>
-    `).join('');
+    `;
+
+    let html = '';
+    if (adminSessions.length > 0) {
+      html += `<div class="m-label-xs" style="margin-top:8px">管理ページのイベント</div><div class="recent-list mb-sm">${adminSessions.map(renderRow).join('')}</div>`;
+    }
+    if (customSessions.length > 0) {
+      html += `<div class="m-label-xs" style="margin-top:8px">物販で追加した開催回</div><div class="recent-list">${customSessions.map(renderRow).join('')}</div>`;
+    }
+    wrap.innerHTML = html || `<div class="text-small">開催回がありません</div>`;
   }
 
   async function createNewSession() {
@@ -1609,7 +1619,10 @@
     currentSessionId = s.id;
     localStorage.setItem(MERCH_SESSION_KEY, s.id);
     closeModal('sessionModal');
-    showToast(`開催回「${s.name}」を作成しました`, 'success');
+    renderTopbar();
+    renderPosTab();
+    renderSalesTab();
+    showToast(`開催回「${s.name}」を追加しました`, 'success');
   }
 
   async function deleteSession(id) {
@@ -1621,6 +1634,7 @@
         localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
       }
       renderSessionManageList();
+      renderTopbar();
       showToast('開催回を削除しました', 'info');
     } catch (e) {
       showToast(e.message, 'error');
@@ -1639,10 +1653,10 @@
     const list = store.getState().settings.staffPresets || [];
     wrap.innerHTML = list.map(name => `
       <div class="recent-row">
-        <span>${escHtml(name)}</span>
+        <span style="font-weight:600">${escHtml(name)}</span>
         <div class="flex gap-xs">
           <button class="btn btn-secondary btn-sm" data-staff="${escHtml(name)}" onclick="MerchApp.selectStaff(this.dataset.staff); MerchApp.closeModal('staffModal')">使う</button>
-          ${list.length > 1 ? `<button class="btn btn-ghost btn-sm" style="color:var(--accent-red)" data-staff="${escHtml(name)}" onclick="MerchApp.removeStaff(this.dataset.staff)">削除</button>` : ''}
+          ${list.length > 1 ? `<button class="btn btn-ghost btn-sm" style="color:var(--m-err)" data-staff="${escHtml(name)}" onclick="MerchApp.removeStaff(this.dataset.staff)">削除</button>` : ''}
         </div>
       </div>
     `).join('');
@@ -1658,7 +1672,7 @@
     input.value = '';
     renderStaffPresetList();
     renderTopbar();
-    showToast(`レジ／スタッフ「${name}」を追加しました`, 'success');
+    showToast(`担当レジ「${name}」を追加しました`, 'success');
   }
 
   async function removeStaff(name) {
@@ -1674,7 +1688,7 @@
       showToast('先に商品を追加してください', 'error');
       return;
     }
-    sel.innerHTML = products.map(p => `<option value="${escHtml(p.id)}">${p.type === 'random' ? '🎲 ' : '👕 '}${escHtml(p.name)}</option>`).join('');
+    sel.innerHTML = products.map(p => `<option value="${escHtml(p.id)}">${escHtml(p.name)}（${p.type === 'random' ? 'ランダム' : '通常'}）</option>`).join('');
     renderManualSaleVariants();
     openModal('manualSaleModal');
   }
@@ -1689,7 +1703,7 @@
       const rem = prod.type === 'random' ? `箱 ${v.boxStock}` : `残 ${v.stock}`;
       return `<button class="tap-item-btn" onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','manual'); MerchApp.closeModal('manualSaleModal')">
         <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
-        <span class="tap-item-meta"><span>${formatYen(price)}</span><span>${rem}</span></span>
+        <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${rem}</span></span>
       </button>`;
     }).join('');
   }

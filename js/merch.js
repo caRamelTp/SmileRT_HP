@@ -13,6 +13,7 @@
   'use strict';
 
   const MERCH_LOCAL_KEY = 'smilert_merch_v1';
+  const ADMIN_LOCAL_KEY = 'smilert_v3'; // admin.html のイベント読み取り専用キャッシュ
   const MERCH_STAFF_KEY = 'smilert_merch_staff';
   const MERCH_SESSION_KEY = 'smilert_merch_session';
   const MERCH_SOUND_KEY = 'smilert_merch_sound';
@@ -366,24 +367,78 @@
       this._db = options.firebaseDB || (typeof firebaseDB !== 'undefined' ? firebaseDB : global.firebaseDB) || null;
       this.useFirebase = !this.localOnly && Boolean(this._db);
       this.dbRootPath = options.dbRootPath || 'merch';
+      this.adminEventsPath = options.adminEventsPath || 'smilert/events';
       this._state = createEmptyState();
+      this._adminEvents = []; // admin.html で登録されたイベント（読み取り専用）
       this._listeners = [];
       this._connListeners = [];
       this._connected = !this.useFirebase; // localOnly 時は常にOK扱い
       this._ready = false;
       this._storageKey = options.storageKey || MERCH_LOCAL_KEY;
+      this._adminStorageKey = options.adminStorageKey || ADMIN_LOCAL_KEY;
+    }
+
+    _normalizeAdminEvents(raw) {
+      if (!raw) return [];
+      const arr = Array.isArray(raw) ? raw : Object.values(raw);
+      return arr
+        .filter(e => e && e.id)
+        .map(e => ({
+          id: 'admin_' + e.id,
+          linkedEventId: e.id,
+          name: (e.title || '無題イベント').trim(),
+          date: e.date || '',
+          venue: e.venue || '',
+          source: 'admin',
+          createdAt: e.createdAt ? new Date(e.createdAt).getTime() || 0 : 0
+        }))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    _loadAdminEventsLocal() {
+      try {
+        const raw = localStorage.getItem(this._adminStorageKey);
+        if (!raw) { this._adminEvents = []; return; }
+        const parsed = JSON.parse(raw);
+        this._adminEvents = this._normalizeAdminEvents(parsed && parsed.events);
+      } catch (_) {
+        this._adminEvents = [];
+      }
     }
 
     init() {
       return new Promise((resolve) => {
         this._loadLocal();
+        this._loadAdminEventsLocal();
 
         if (this.useFirebase) {
           let resolved = false;
+          let merchLoaded = false;
+          let adminLoaded = false;
+          const tryResolve = () => {
+            if (!resolved && merchLoaded && adminLoaded) {
+              resolved = true;
+              resolve();
+            }
+          };
+
           const connRef = this._db.ref('.info/connected');
           connRef.on('value', (snap) => {
             this._connected = Boolean(snap.val());
             this._emitConn();
+          });
+
+          // 管理ページのイベント一覧を読み取り専用でリアルタイム購読
+          const adminEvRef = this._db.ref(this.adminEventsPath);
+          adminEvRef.on('value', (snap) => {
+            this._adminEvents = this._normalizeAdminEvents(snap.val());
+            adminLoaded = true;
+            this._emit();
+            tryResolve();
+          }, (err) => {
+            console.warn('Admin events read skipped:', err);
+            adminLoaded = true;
+            tryResolve();
           });
 
           const rootRef = this._db.ref(this.dbRootPath);
@@ -392,11 +447,9 @@
             this._state = normalizeState(val);
             this._saveLocal();
             this._ready = true;
+            merchLoaded = true;
             this._emit();
-            if (!resolved) {
-              resolved = true;
-              resolve();
-            }
+            tryResolve();
           }, (err) => {
             console.error('Merch Firebase error:', err);
             this.useFirebase = false;
@@ -430,6 +483,9 @@
                   this._state = normalizeState(JSON.parse(e.newValue));
                   this._emit();
                 } catch (_) { /* ignore */ }
+              } else if (e.key === this._adminStorageKey) {
+                this._loadAdminEventsLocal();
+                this._emit();
               }
             });
           }
@@ -624,9 +680,32 @@
       return Number(product ? product.price : 0) || 0;
     }
 
-    getSessions() {
+    getAdminSessions() {
+      return [...(this._adminEvents || [])];
+    }
+
+    getCustomSessions() {
       return Object.values(this._state.sessions || {})
+        .map(s => ({ ...s, source: 'custom' }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    getSessions() {
+      return [...this.getAdminSessions(), ...this.getCustomSessions()];
+    }
+
+    getSessionById(id) {
+      if (!id) return null;
+      const adminFound = (this._adminEvents || []).find(e => e.id === id);
+      if (adminFound) return adminFound;
+      const custom = this._state.sessions && this._state.sessions[id];
+      return custom ? { ...custom, source: 'custom' } : null;
+    }
+
+    getSessionName(id, fallbackName = '') {
+      const s = this.getSessionById(id);
+      if (s) return s.name;
+      return fallbackName || '未設定';
     }
 
     getSales(filter = {}) {
@@ -702,6 +781,9 @@
     }
 
     async deleteSession(id) {
+      if (String(id).startsWith('admin_')) {
+        throw new Error('管理ページのイベントは管理画面から編集・削除してください');
+      }
       const hasSales = Object.values(this._state.sales || {}).some(s => s.sessionId === id && !s.cancelled);
       if (hasSales) {
         throw new Error('売上履歴がある開催回は削除できません');
@@ -1206,6 +1288,7 @@
       const sale = {
         id: saleId,
         sessionId: sessionId || '',
+        sessionName: this.getSessionName(sessionId, ''),
         productId: prod.id,
         productName: prod.name,
         productType: prod.type,
@@ -1264,6 +1347,7 @@
       const sale = {
         id: saleId,
         sessionId: sessionId || '',
+        sessionName: this.getSessionName(sessionId, ''),
         productId: prod.id,
         productName: prod.name,
         productType: prod.type,
@@ -1346,11 +1430,10 @@
     // --- Backup / Export ---
     exportSalesCsv(filter = {}) {
       const sales = this.getSales({ ...filter, includeCancelled: false });
-      const sessions = this._state.sessions || {};
-      const headers = ['販売日時', '開催回', '商品名', '種類・サイズ', '販売方法', 'QRコード', '金額(円)', 'レジ・スタッフ'];
+      const headers = ['販売日時', '開催回', '商品名', '種類・サイズ', '販売方法', 'QRコード', '金額(円)', '担当レジ'];
       const rows = sales.map(s => [
         formatDateTime(s.timestamp),
-        (sessions[s.sessionId] && sessions[s.sessionId].name) || '未設定',
+        this.getSessionName(s.sessionId, s.sessionName),
         s.productName,
         s.variantName,
         s.method === 'qr' ? 'QRスキャン' : (s.method === 'tap' ? 'タップ販売' : '手動記録'),
