@@ -32,6 +32,17 @@
   let scanBusy = false;
   let lastScanCode = '';
   let lastScanAt = 0;
+  let scanSeq = 0;
+  let hudHideTimer = null;
+  let lastTapKey = '';
+  let lastTapAt = 0;
+
+  const HUD_ICONS = {
+    ok: '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+    warn: '<svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>',
+    inspect: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    err: '<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+  };
 
   // QR print state
   let selectedPaperTplId = 'aone_65';
@@ -78,6 +89,7 @@
     const err = document.getElementById('authError');
     if (!input) return;
     if (input.value === MERCH_AUTH_PASS) {
+      Feedback.unlock();
       const nowStr = String(Date.now());
       sessionStorage.setItem(MERCH_AUTH_KEY, nowStr);
       localStorage.setItem(MERCH_AUTH_KEY, nowStr);
@@ -224,15 +236,22 @@
   }
 
   function toggleSound() {
-    const next = !Feedback.enabled();
-    Feedback.setEnabled(next);
+    Feedback.unlock();
+    const next = Feedback.cycleLevel();
     updateSoundBtn();
-    if (next) Feedback.inspect();
+    if (next !== 'off') {
+      Feedback.success();
+      showToast(next === 'loud' ? 'スキャン音量: 大（ライブ会場向け）' : 'スキャン音量: 中', 'info');
+    } else {
+      showToast('スキャン音: OFF（消音）', 'info');
+    }
   }
 
   function updateSoundBtn() {
     const btn = document.getElementById('soundToggleBtn');
-    if (btn) btn.textContent = Feedback.enabled() ? '音: ON' : '音: OFF';
+    if (!btn) return;
+    const lv = Feedback.getLevel();
+    btn.textContent = lv === 'loud' ? '音: 大' : (lv === 'normal' ? '音: 中' : '音: OFF');
   }
 
   function toggleTheme() {
@@ -247,11 +266,18 @@
   }
 
   // --- Subtotal & Change Calculator ---
-  function renderSubtotal() {
+  function renderSubtotal(withBump = false) {
     const total = subtotalItems.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
     const amtEl = document.getElementById('subtotalAmount');
     const cntEl = document.getElementById('subtotalCount');
-    if (amtEl) amtEl.textContent = formatYen(total);
+    if (amtEl) {
+      amtEl.textContent = formatYen(total);
+      if (withBump) {
+        amtEl.classList.remove('bump');
+        void amtEl.offsetWidth;
+        amtEl.classList.add('bump');
+      }
+    }
     if (cntEl) cntEl.textContent = `${subtotalItems.length}点`;
     updateChangeCalc();
   }
@@ -261,12 +287,12 @@
     const input = document.getElementById('receivedCashInput');
     const disp = document.getElementById('changeDisplay');
     if (!input || !disp) return;
-    if (!input.value) {
+    if (!input.value || total <= 0) {
       disp.textContent = 'お釣り —';
       disp.className = 'change-display tnum';
       return;
     }
-    const cash = parseInt(input.value, 10) || 0;
+    const cash = Math.max(0, parseInt(input.value, 10) || 0);
     const diff = cash - total;
     if (diff < 0) {
       disp.textContent = `不足 ${formatYen(Math.abs(diff))}`;
@@ -299,26 +325,63 @@
     );
   }
 
-  function setScanBanner(kind, title, sub) {
+  function setScanBanner(kind, title, sub, opts = {}) {
     const banner = document.getElementById('scanResultBanner');
+    const b = document.getElementById('scanResultBadge');
+    const seqEl = document.getElementById('scanResultSeq');
     const t = document.getElementById('scanResultTitle');
     const s = document.getElementById('scanResultSub');
     if (!banner || !t || !s) return;
     banner.className = 'scan-result-banner' + (kind ? ' ' + kind : '');
+    if (opts.pulse) {
+      void banner.offsetWidth;
+      banner.classList.add('pulse');
+    }
+    const badgeMap = { ok: '販売記録', warn: '販売記録（要確認）', inspect: '中身確認', err: 'ブロック / エラー' };
+    if (b) b.textContent = opts.badge || badgeMap[kind] || '待機中';
+    if (seqEl) {
+      if (opts.countUp) {
+        scanSeq++;
+        seqEl.textContent = `#${scanSeq} · ${formatTimeShort(Date.now())}`;
+      } else if (!kind) {
+        seqEl.textContent = '';
+      }
+    }
     t.textContent = title;
     s.textContent = sub || '';
+  }
+
+  function showScanHud(kind, badge, main, sub, durationMs = 950) {
+    const hud = document.getElementById('scanHudOverlay');
+    const ico = document.getElementById('scanHudIcon');
+    const bEl = document.getElementById('scanHudBadge');
+    const mEl = document.getElementById('scanHudMain');
+    const sEl = document.getElementById('scanHudSub');
+    if (!hud) return;
+    if (hudHideTimer) clearTimeout(hudHideTimer);
+    if (ico) ico.innerHTML = HUD_ICONS[kind] || HUD_ICONS.ok;
+    if (bEl) bEl.textContent = badge || '';
+    if (mEl) mEl.textContent = main || '';
+    if (sEl) sEl.textContent = sub || '';
+    hud.className = `scan-hud hud-${kind}`;
+    void hud.offsetWidth;
+    hud.classList.add('show');
+    hudHideTimer = setTimeout(() => {
+      hud.classList.remove('show');
+    }, durationMs);
   }
 
   function flashViewport(cls) {
     const vp = document.getElementById('scannerViewport');
     if (!vp) return;
-    vp.classList.remove('flash-ok', 'flash-inspect', 'flash-err');
+    vp.classList.remove('flash-ok', 'flash-warn', 'flash-inspect', 'flash-err');
     void vp.offsetWidth;
     vp.classList.add(cls);
-    setTimeout(() => vp.classList.remove(cls), 650);
+    setTimeout(() => vp.classList.remove(cls), 750);
   }
 
   async function toggleCamera() {
+    Feedback.unlock();
     if (camActive) stopCamera();
     else await startCamera();
   }
@@ -461,6 +524,7 @@
   }
 
   async function submitManualCode() {
+    Feedback.unlock();
     const input = document.getElementById('manualCodeInput');
     if (!input) return;
     const code = input.value.trim();
@@ -490,17 +554,20 @@
         if (!info.found) {
           Feedback.error();
           flashViewport('flash-err');
-          setScanBanner('err', '未登録のQRコード', `読取値: ${code}`);
+          showScanHud('err', '未登録QR', '登録されていません', code, 1300);
+          setScanBanner('err', '未登録のQRコード', `読取値: ${code}`, { pulse: true, countUp: true, badge: '未登録' });
         } else {
           Feedback.inspect();
           flashViewport('flash-inspect');
           const pName = info.product ? info.product.name : '不明な商品';
           const vName = info.variant ? info.variant.name : '不明な種類';
+          const stShort = { available: '未販売', sold: '販売済', void: '無効化済' }[info.qr.status] || info.qr.status;
           const stMap = { available: '未販売', sold: `販売済（${info.qr.soldBy || ''} ${formatTimeShort(info.qr.soldAt)}）`, void: '無効化済' };
           const remainText = info.product && info.variant
             ? (info.product.type === 'random' ? ` ／ 箱残り ${info.variant.boxStock}・控え ${info.variant.reserveStock}` : ` ／ 在庫 ${info.variant.stock}`)
             : '';
-          setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stMap[info.qr.status] || info.qr.status}${remainText}`);
+          showScanHud('inspect', `中身確認 · ${stShort}`, vName, `${pName}${remainText}`, 1200);
+          setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stMap[info.qr.status] || info.qr.status}${remainText}`, { pulse: true, countUp: true, badge: '中身確認' });
         }
         return;
       }
@@ -511,21 +578,42 @@
       });
 
       if (res.ok) {
-        Feedback.success();
-        flashViewport('flash-ok');
         subtotalItems.push({ id: res.sale.id, price: res.sale.price, label: `${res.product.name} ${res.variant.name}` });
-        renderSubtotal();
+        renderSubtotal(true);
         const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}` : `在庫残り ${res.remain}`;
         if (res.warningNegative) {
-          setScanBanner('warn', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel}（投入登録が未反映の可能性があります。在庫タブから投入すると自動調整されます）`);
+          Feedback.warn();
+          flashViewport('flash-warn');
+          showScanHud('warn', '販売記録（箱不足）', res.variant.name, `${formatYen(res.sale.price)} · ${stockLabel}`, 1150);
+          setScanBanner('warn', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel}（投入登録が未反映の可能性があります。在庫タブから投入すると自動調整されます）`, { pulse: true, countUp: true });
         } else {
-          setScanBanner('ok', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel} ｜ 担当: ${currentStaffName} ｜ ${code}`);
+          Feedback.success();
+          flashViewport('flash-ok');
+          showScanHud('ok', '販売記録', res.variant.name, `${formatYen(res.sale.price)} · ${stockLabel}`, 950);
+          setScanBanner('ok', `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`, `${stockLabel} ｜ 担当: ${currentStaffName} ｜ ${code}`, { pulse: true, countUp: true });
         }
       } else {
         Feedback.error();
         flashViewport('flash-err');
+        const reasonMap = {
+          already_sold: { badge: '二重スキャン防止', main: 'すでに販売済' },
+          out_of_stock: { badge: '在庫不足（販売不可）', main: res.product && res.product.type === 'random' ? '箱在庫 0枚' : '在庫切れ' },
+          archived: { badge: '販売停止中', main: 'アーカイブ中の商品' },
+          void: { badge: '無効QR', main: '無効化されたQR' },
+          not_found: { badge: '未登録QR', main: '未登録のQR' }
+        };
+        const rm = reasonMap[res.reason] || { badge: '読取エラー', main: '読み取り不可' };
+        let hudSub = res.code || '';
+        if (res.reason === 'already_sold' && res.variant) {
+          hudSub = `${res.variant.name}（${res.soldBy || ''}${res.soldAt ? ' ' + formatTimeShort(res.soldAt) : ''}）`;
+        } else if (res.reason === 'out_of_stock' && res.variant) {
+          hudSub = `${res.variant.name} · 在庫タブから補充してください`;
+        } else if (res.variant) {
+          hudSub = `${res.product ? res.product.name + ' / ' : ''}${res.variant.name}`;
+        }
+        showScanHud('err', rm.badge, rm.main, hudSub, 1450);
         const extra = res.product && res.variant ? `${res.product.name} / ${res.variant.name} — ` : '';
-        setScanBanner('err', '読み取りブロック', `${extra}${res.message}`);
+        setScanBanner('err', `${rm.main}（販売ブロック）`, `${extra}${res.message}`, { pulse: true, countUp: true, badge: rm.badge });
       }
     } finally {
       scanBusy = false;
@@ -534,6 +622,14 @@
 
   // --- Tap Sale ---
   async function tapSell(productId, variantId, method = 'tap') {
+    Feedback.unlock();
+    const tapKey = `${productId}::${variantId}`;
+    const now = Date.now();
+    // 通信遅延中の意図しない連打（250ms以内）をガード
+    if (method === 'tap' && tapKey === lastTapKey && (now - lastTapAt) < 250) return;
+    lastTapKey = tapKey;
+    lastTapAt = now;
+
     const res = await store.sellDirect({
       productId,
       variantId,
@@ -544,16 +640,24 @@
     if (res.ok) {
       Feedback.success();
       subtotalItems.push({ id: res.sale.id, price: res.sale.price, label: `${res.product.name} ${res.variant.name}` });
-      renderSubtotal();
+      renderSubtotal(true);
       const stockLabel = res.product.type === 'random' ? `箱残り ${res.remain}` : `在庫残り ${res.remain}`;
       setScanBanner(
-        res.warningNegative ? 'warn' : 'ok',
+        'ok',
         `${res.product.name} / ${res.variant.name}  ${formatYen(res.sale.price)}`,
-        `${method === 'manual' ? '手動販売' : 'タップ販売'} ｜ ${stockLabel} ｜ 担当: ${currentStaffName}`
+        `${method === 'manual' ? '手動販売' : 'タップ販売'} ｜ ${stockLabel} ｜ 担当: ${currentStaffName}`,
+        { pulse: true, countUp: true, badge: method === 'manual' ? '手動販売' : 'タップ販売' }
       );
       showToast(`${res.product.name} / ${res.variant.name} を記録しました`, 'success');
     } else {
       Feedback.error();
+      flashViewport('flash-err');
+      const isOut = res.reason === 'out_of_stock';
+      if (isOut) {
+        const label = res.product && res.product.type === 'random' ? '箱在庫 0枚' : '在庫切れ';
+        showScanHud('err', '在庫不足（販売不可）', label, res.variant ? `${res.variant.name} · 補充してください` : '', 1400);
+        setScanBanner('err', `${label}（販売ブロック）`, res.message, { pulse: true, countUp: true, badge: '在庫不足' });
+      }
       showToast(res.message || '販売記録に失敗しました', 'error');
     }
   }
@@ -583,9 +687,9 @@
             const price = store.getVariantPrice(prod, v);
             const stock = Number(v.stock) || 0;
             const cls = stock <= 0 ? 'soldout' : (stock <= (prod.lowStockThreshold || 2) ? 'low' : '');
-            return `<button class="tap-item-btn ${cls}" onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','tap')">
+            return `<button class="tap-item-btn ${cls}" ${stock <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','tap')">
               <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
-              <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>残 ${stock}</span></span>
+              <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${stock <= 0 ? '売切' : '残 ' + stock}</span></span>
             </button>`;
           }).join('');
           return `<div class="tap-product-block">
@@ -744,7 +848,7 @@
             <div class="vsc-actions">
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',1)">+1</button>
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',5)">+5</button>
-              <button class="btn btn-ghost btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',-1)">-1</button>
+              <button class="btn btn-ghost btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',-1)" ${st <= 0 ? 'disabled' : ''}>-1</button>
             </div>
           </div>`;
         }).join('');
@@ -810,7 +914,11 @@
   }
 
   async function adjustNormal(prodId, varId, delta) {
-    await store.adjustNormalStock(prodId, varId, delta, currentStaffName);
+    const r = await store.adjustNormalStock(prodId, varId, delta, currentStaffName);
+    if (!r || r.adjusted === 0) {
+      showToast('在庫は0未満にできません', 'error');
+      return;
+    }
     showToast(`在庫を ${delta > 0 ? '+' + delta : delta} 調整しました`, 'success');
   }
 
@@ -1097,8 +1205,13 @@
   }
 
   async function editVariant(prodId, varId, patch) {
-    await store.updateVariant(prodId, varId, patch);
-    showToast('種類を更新しました', 'success');
+    try {
+      await store.updateVariant(prodId, varId, patch);
+      showToast('種類を更新しました', 'success');
+    } catch (e) {
+      showToast(e.message || '更新できませんでした', 'error');
+      renderSetupTab(true);
+    }
   }
 
   async function addQuickVariant(prodId) {
@@ -1299,10 +1412,10 @@
     };
     activeTplConfig = {
       ...activeTplConfig,
-      pageWidth: Math.max(10, num('ftPageW', 210)),
-      pageHeight: Math.max(10, num('ftPageH', 297)),
-      cols: Math.max(1, Math.round(num('ftCols', 5))),
-      rows: Math.max(1, Math.round(num('ftRows', 13))),
+      pageWidth: Math.min(500, Math.max(10, num('ftPageW', 210))),
+      pageHeight: Math.min(500, Math.max(10, num('ftPageH', 297))),
+      cols: Math.min(20, Math.max(1, Math.round(num('ftCols', 5)))),
+      rows: Math.min(50, Math.max(1, Math.round(num('ftRows', 13)))),
       labelWidth: Math.max(8, num('ftLabelW', 38.1)),
       labelHeight: Math.max(8, num('ftLabelH', 21.2)),
       marginTop: Math.max(0, num('ftMarginT', 10.7)),
@@ -1700,8 +1813,9 @@
     if (!prod || !wrap) return;
     wrap.innerHTML = store.getVariants(prod).map(v => {
       const price = store.getVariantPrice(prod, v);
-      const rem = prod.type === 'random' ? `箱 ${v.boxStock}` : `残 ${v.stock}`;
-      return `<button class="tap-item-btn" onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','manual'); MerchApp.closeModal('manualSaleModal')">
+      const avail = prod.type === 'random' ? (Number(v.boxStock) || 0) : (Number(v.stock) || 0);
+      const rem = avail <= 0 ? '在庫0（不可）' : (prod.type === 'random' ? `箱 ${avail}` : `残 ${avail}`);
+      return `<button class="tap-item-btn ${avail <= 0 ? 'soldout' : ''}" ${avail <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','manual'); MerchApp.closeModal('manualSaleModal')">
         <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
         <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${rem}</span></span>
       </button>`;
@@ -1710,6 +1824,14 @@
 
   // --- Render All ---
   function renderAll() {
+    // 別端末で取り消された売上が自分の小計にあれば自動で除外
+    const salesMap = store.getState().sales || {};
+    if (subtotalItems.length > 0) {
+      subtotalItems = subtotalItems.filter(it => {
+        const rec = salesMap[it.id];
+        return !rec || !rec.cancelled;
+      });
+    }
     renderTopbar();
     renderSubtotal();
     renderPosTab();

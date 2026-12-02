@@ -279,6 +279,14 @@
       .replace(/'/g, '&#39;');
   }
 
+  // Bluetoothリーダーの日本語IMEオン対策（全角英数字→半角・制御文字除去）
+  function normalizeQrCode(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[Ａ-Ｚａ-ｚ０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+      .replace(/[\u0000-\u001F\u007F\s]/g, '')
+      .trim();
+  }
+
   function csvCell(val) {
     const s = String(val == null ? '' : val);
     if (/[",\r\n]/.test(s)) {
@@ -930,26 +938,42 @@
     async updateVariant(productId, variantId, patch) {
       const prod = this._state.products[productId];
       if (!prod) throw new Error('商品が見つかりません');
+      let rangeError = null;
       const res = await this._transact(`products/${productId}/variants/${variantId}`, (cur) => {
         if (!cur) return undefined;
         const next = { ...cur };
-        if (patch.name !== undefined) next.name = String(patch.name).trim();
+        if (patch.name !== undefined) {
+          const nm = String(patch.name).trim();
+          if (nm) next.name = nm;
+        }
         if (patch.color !== undefined) next.color = patch.color;
         if (patch.priceOverride !== undefined) {
           next.priceOverride = (patch.priceOverride === '' || patch.priceOverride === null) ? null : Math.max(0, Number(patch.priceOverride) || 0);
         }
         if (patch.totalStock !== undefined) {
-          const newTotal = Math.max(0, Number(patch.totalStock) || 0);
-          const diff = newTotal - (Number(cur.totalStock) || 0);
-          next.totalStock = newTotal;
+          const newTotal = Math.max(0, Math.floor(Number(patch.totalStock) || 0));
+          const sold = Number(cur.soldCount) || 0;
           if (prod.type === 'random') {
-            next.reserveStock = (Number(cur.reserveStock) || 0) + diff;
+            const box = Number(cur.boxStock) || 0;
+            const minTotal = Math.max(0, box + sold);
+            if (newTotal < minTotal) {
+              rangeError = `箱在庫(${box})と販売済(${sold})の合計(${minTotal})未満には設定できません`;
+              return undefined;
+            }
+            next.totalStock = newTotal;
+            next.reserveStock = newTotal - box - sold;
           } else {
-            next.stock = (Number(cur.stock) || 0) + diff;
+            if (newTotal < sold) {
+              rangeError = `すでに販売済の数量(${sold})未満には設定できません`;
+              return undefined;
+            }
+            next.totalStock = newTotal;
+            next.stock = newTotal - sold;
           }
         }
         return next;
       });
+      if (rangeError) throw new Error(rangeError);
       return res.value;
     }
 
@@ -1056,14 +1080,21 @@
 
     async adjustNormalStock(productId, variantId, delta, staffName, note) {
       const amount = parseInt(delta, 10);
-      if (!amount || isNaN(amount)) return null;
+      if (!amount || isNaN(amount)) return { adjusted: 0, variant: null };
+      let actual = 0;
       const res = await this._transact(`products/${productId}/variants/${variantId}`, (cur) => {
         if (!cur) return undefined;
-        const nextStock = (Number(cur.stock) || 0) + amount;
-        const nextTotal = Math.max(0, (Number(cur.totalStock) || 0) + amount);
+        const curStock = Number(cur.stock) || 0;
+        const nextStock = curStock + amount;
+        if (nextStock < 0) {
+          actual = 0;
+          return undefined;
+        }
+        actual = amount;
+        const nextTotal = Math.max(Number(cur.soldCount) || 0, (Number(cur.totalStock) || 0) + amount);
         return { ...cur, stock: nextStock, totalStock: nextTotal };
       });
-      if (res.committed) {
+      if (res.committed && actual !== 0) {
         const prod = this._state.products[productId];
         const v = prod && prod.variants[variantId];
         await this._logStock({
@@ -1072,12 +1103,12 @@
           variantId,
           variantName: v ? v.name : '',
           action: 'adjust',
-          qty: amount,
+          qty: actual,
           staffName: staffName || '不明',
           note: note || '在庫調整'
         });
       }
-      return res.value;
+      return { adjusted: actual, variant: res.value };
     }
 
     async _logStock(entry) {
@@ -1198,7 +1229,7 @@
 
     // --- Sales (QRスキャン販売 / 確認モード / タップ販売 / 取り消し) ---
     lookupQr(rawText) {
-      const code = String(rawText || '').trim();
+      const code = normalizeQrCode(rawText);
       if (!code) return { found: false, code: '' };
       const rec = this._state.qrCodes[code];
       if (!rec) return { found: false, code };
@@ -1208,7 +1239,7 @@
     }
 
     async sellByQr(rawText, { sessionId, staffName }) {
-      const code = String(rawText || '').trim();
+      const code = normalizeQrCode(rawText);
       if (!code) return { ok: false, reason: 'empty', message: 'QRコードが空です' };
 
       // 事前に存在チェック（未登録なら即リターン）
@@ -1227,8 +1258,30 @@
         return { ok: false, reason: 'product_missing', code, message: '対象の商品または種類が削除されています' };
       }
 
+      if (prod.archived) {
+        return { ok: false, reason: 'archived', code, product: prod, variant, message: `アーカイブ中の商品は販売できません（${prod.name}）` };
+      }
+
       if (qrRec.status === 'void') {
         return { ok: false, reason: 'void', code, product: prod, variant, message: `無効化されたQRコードです（${code}）` };
+      }
+
+      // 高速事前チェック：在庫不足ならQRにも在庫にも触れずに即ブロック
+      if (qrRec.status === 'available') {
+        const preStock = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
+        if (preStock <= 0) {
+          return {
+            ok: false,
+            reason: 'out_of_stock',
+            code,
+            product: prod,
+            variant,
+            remain: preStock,
+            message: prod.type === 'random'
+              ? `箱在庫が0枚のため販売できません（在庫・箱管理から投入してください）`
+              : `在庫が0のため販売できません`
+          };
+        }
       }
 
       const price = this.getVariantPrice(prod, variant);
@@ -1237,13 +1290,13 @@
       const staff = (staffName || 'スタッフ未設定').trim();
 
       if (qrRec.kind === 'unique') {
-        // トランザクションで厳格に排他制御（複数端末同時スキャン防止）
+        // Phase 1: QRコードをトランザクションで排他確保（複数端末同時スキャン防止）
         let conflictInfo = null;
         const tx = await this._transact(`qrCodes/${code}`, (cur) => {
           if (!cur) return undefined;
           if (cur.status !== 'available') {
             conflictInfo = cur;
-            return undefined; // アボート（二重販売ブロック）
+            return undefined;
           }
           return {
             ...cur,
@@ -1266,24 +1319,64 @@
               variant,
               soldAt: info.soldAt,
               soldBy: info.soldBy,
-              message: `すでに販売済みです！（${info.soldBy || '不明'} / ${formatTimeShort(info.soldAt)}）`
+              message: `すでに販売済みです（${info.soldBy || '不明'} / ${formatTimeShort(info.soldAt)}）`
             };
+          }
+          if (info.status === 'void') {
+            return { ok: false, reason: 'void', code, product: prod, variant, message: `無効化されたQRコードです（${code}）` };
           }
           return { ok: false, reason: 'conflict', code, message: '読み取りが競合しました。もう一度お試しください' };
         }
       }
 
-      // 在庫カウントを原子的に更新
+      // Phase 2: 在庫を原子的にチェック＆減算（在庫0以下なら絶対に売らない！）
+      let stockInsufficient = false;
       const vTx = await this._transact(`products/${prod.id}/variants/${variant.id}`, (cur) => {
         if (!cur) return undefined;
+        const curAvail = prod.type === 'random' ? (Number(cur.boxStock) || 0) : (Number(cur.stock) || 0);
+        if (curAvail <= 0) {
+          stockInsufficient = true;
+          return undefined;
+        }
         const next = { ...cur, soldCount: (Number(cur.soldCount) || 0) + 1 };
         if (prod.type === 'random') {
-          next.boxStock = (Number(cur.boxStock) || 0) - 1;
+          next.boxStock = curAvail - 1;
         } else {
-          next.stock = (Number(cur.stock) || 0) - 1;
+          next.stock = curAvail - 1;
         }
         return next;
       });
+
+      if (!vTx.committed) {
+        // Phase 1 で確保したユニークQRを確実に available へロールバック（幽霊販売済QRを完全防止）
+        if (qrRec.kind === 'unique') {
+          await this._transact(`qrCodes/${code}`, (cur) => {
+            if (!cur || cur.saleId !== saleId) return undefined;
+            return {
+              ...cur,
+              status: 'available',
+              soldAt: null,
+              saleId: null,
+              soldBy: null,
+              sessionId: null
+            };
+          });
+        }
+        if (stockInsufficient) {
+          return {
+            ok: false,
+            reason: 'out_of_stock',
+            code,
+            product: prod,
+            variant,
+            remain: 0,
+            message: prod.type === 'random'
+              ? `箱在庫が0枚のため販売できません（在庫・箱管理から投入してください）`
+              : `在庫が0のため販売できません`
+          };
+        }
+        return { ok: false, reason: 'tx_failed', code, message: '在庫の更新に失敗しました。もう一度お試しください' };
+      }
 
       const sale = {
         id: saleId,
@@ -1313,7 +1406,7 @@
         product: prod,
         variant: updatedVariant,
         remain,
-        warningNegative: remain < 0
+        warningNegative: false
       };
     }
 
@@ -1323,24 +1416,45 @@
       if (!prod || !variant) {
         return { ok: false, reason: 'product_missing', message: '対象の商品が見つかりません' };
       }
+      if (prod.archived) {
+        return { ok: false, reason: 'archived', product: prod, variant, message: `アーカイブ中の商品は販売できません` };
+      }
 
       const price = this.getVariantPrice(prod, variant);
       const saleId = genId('sale');
       const now = Date.now();
       const staff = (staffName || 'スタッフ未設定').trim();
 
+      let stockInsufficient = false;
       const vTx = await this._transact(`products/${prod.id}/variants/${variant.id}`, (cur) => {
         if (!cur) return undefined;
+        const curAvail = prod.type === 'random' ? (Number(cur.boxStock) || 0) : (Number(cur.stock) || 0);
+        if (curAvail <= 0) {
+          stockInsufficient = true;
+          return undefined;
+        }
         const next = { ...cur, soldCount: (Number(cur.soldCount) || 0) + 1 };
         if (prod.type === 'random') {
-          next.boxStock = (Number(cur.boxStock) || 0) - 1;
+          next.boxStock = curAvail - 1;
         } else {
-          next.stock = (Number(cur.stock) || 0) - 1;
+          next.stock = curAvail - 1;
         }
         return next;
       });
 
       if (!vTx.committed) {
+        if (stockInsufficient) {
+          return {
+            ok: false,
+            reason: 'out_of_stock',
+            product: prod,
+            variant,
+            remain: 0,
+            message: prod.type === 'random'
+              ? `箱在庫が0枚のため販売できません（在庫・箱管理から投入してください）`
+              : `在庫が0のため販売できません`
+          };
+        }
         return { ok: false, reason: 'tx_failed', message: '在庫の更新に失敗しました' };
       }
 
@@ -1372,7 +1486,7 @@
         product: prod,
         variant: updatedVariant,
         remain,
-        warningNegative: remain < 0
+        warningNegative: false
       };
     }
 
@@ -1408,11 +1522,11 @@
         return next;
       });
 
-      // ユニークQRなら再び販売可能（available）に戻す
+      // ユニークQRなら再び販売可能（available）に戻す（void済QRは復活させない）
       if (saleData.qrCode && saleData.qrKind === 'unique') {
         await this._transact(`qrCodes/${saleData.qrCode}`, (cur) => {
           if (!cur) return undefined;
-          if (cur.saleId !== saleId && cur.status !== 'sold') return undefined;
+          if (cur.status !== 'sold' || (cur.saleId && cur.saleId !== saleId)) return undefined;
           return {
             ...cur,
             status: 'available',
@@ -1464,56 +1578,121 @@
     }
   }
 
-  // --- Audio & Haptic Feedback ---
+  // --- Audio & Haptic Feedback (ライブ会場向け大音量・高明瞭度レジ音) ---
   const Feedback = {
     _ctx: null,
+    _comp: null,
+    // 'loud'（デフォルト：大音量） | 'normal'（標準） | 'off'（消音）
+    getLevel() {
+      const v = localStorage.getItem(MERCH_SOUND_KEY);
+      if (v === 'off' || v === 'normal' || v === 'loud') return v;
+      return 'loud';
+    },
+    setLevel(level) {
+      localStorage.setItem(MERCH_SOUND_KEY, level);
+    },
     enabled() {
-      return localStorage.getItem(MERCH_SOUND_KEY) !== 'off';
+      return this.getLevel() !== 'off';
     },
     setEnabled(on) {
-      localStorage.setItem(MERCH_SOUND_KEY, on ? 'on' : 'off');
+      this.setLevel(on ? 'loud' : 'off');
+    },
+    cycleLevel() {
+      const cur = this.getLevel();
+      const next = cur === 'loud' ? 'normal' : (cur === 'normal' ? 'off' : 'loud');
+      this.setLevel(next);
+      return next;
+    },
+    _masterScale() {
+      const lv = this.getLevel();
+      if (lv === 'off') return 0;
+      return lv === 'normal' ? 0.45 : 1.0;
     },
     _ensureCtx() {
       if (!this._ctx && (global.AudioContext || global.webkitAudioContext)) {
         const AC = global.AudioContext || global.webkitAudioContext;
         this._ctx = new AC();
+        // リミッター付きコンプレッサーで音割れを防ぎつつ最大音圧を引き出す
+        if (typeof this._ctx.createDynamicsCompressor === 'function') {
+          this._comp = this._ctx.createDynamicsCompressor();
+          this._comp.threshold.setValueAtTime(-6, this._ctx.currentTime);
+          this._comp.knee.setValueAtTime(12, this._ctx.currentTime);
+          this._comp.ratio.setValueAtTime(8, this._ctx.currentTime);
+          this._comp.attack.setValueAtTime(0.002, this._ctx.currentTime);
+          this._comp.release.setValueAtTime(0.08, this._ctx.currentTime);
+          this._comp.connect(this._ctx.destination);
+        }
       }
       if (this._ctx && this._ctx.state === 'suspended') {
         this._ctx.resume().catch(() => {});
       }
       return this._ctx;
     },
-    _tone(freq, durMs, type = 'sine', gainVal = 0.2, delayMs = 0) {
-      if (!this.enabled()) return;
+    // iOS Safari / Android Chrome でカメラ自動スキャン時に確実に鳴らすためのアンロック
+    unlock() {
       try {
         const ctx = this._ensureCtx();
         if (!ctx) return;
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (_) { /* ignore */ }
+    },
+    _tone(freq, durMs, type = 'triangle', gainVal = 0.9, delayMs = 0) {
+      const scale = this._masterScale();
+      if (scale <= 0) return;
+      try {
+        const ctx = this._ensureCtx();
+        if (!ctx) return;
+        const dest = this._comp || ctx.destination;
         const start = ctx.currentTime + delayMs / 1000;
+        const end = start + durMs / 1000;
+        const peak = Math.min(1.0, gainVal * scale);
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(gainVal, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + durMs / 1000);
+        // 瞬時立ち上げ＋後半減衰でキレのある音圧を出す
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.005);
+        gain.gain.setValueAtTime(peak, Math.max(start + 0.006, end - 0.025));
+        gain.gain.exponentialRampToValueAtTime(0.001, end);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(dest);
         osc.start(start);
-        osc.stop(start + durMs / 1000);
+        osc.stop(end + 0.01);
       } catch (_) { /* ignore audio errors */ }
     },
     success() {
-      this._tone(1320, 90, 'sine', 0.22, 0);
-      this._tone(1760, 120, 'sine', 0.2, 70);
-      if (navigator.vibrate) navigator.vibrate(55);
+      // スマホスピーカーで最も抜ける 2.4kHz -> 3.2kHz レジ音（倍音重ね）
+      this._tone(2400, 80, 'triangle', 0.95, 0);
+      this._tone(4800, 75, 'sine', 0.35, 0);
+      this._tone(3200, 145, 'triangle', 1.0, 68);
+      this._tone(3200, 130, 'square', 0.25, 68);
+      if (navigator.vibrate) navigator.vibrate(90);
+    },
+    warn() {
+      // 販売成功だが投入漏れ警告など（少し高低差のある3音）
+      this._tone(2400, 75, 'triangle', 0.95, 0);
+      this._tone(1850, 95, 'triangle', 0.9, 80);
+      this._tone(2800, 130, 'triangle', 0.95, 175);
+      if (navigator.vibrate) navigator.vibrate([70, 40, 90]);
     },
     inspect() {
-      this._tone(880, 110, 'triangle', 0.18, 0);
-      if (navigator.vibrate) navigator.vibrate(35);
+      // 中身確認用のクリアな単音
+      this._tone(1560, 140, 'triangle', 0.9, 0);
+      this._tone(3120, 120, 'sine', 0.3, 0);
+      if (navigator.vibrate) navigator.vibrate(50);
     },
     error() {
-      this._tone(240, 140, 'square', 0.16, 0);
-      this._tone(190, 180, 'square', 0.16, 150);
-      if (navigator.vibrate) navigator.vibrate([80, 50, 80]);
+      // 二重スキャン・未登録時の明確な低中音ブザー2連打
+      this._tone(340, 160, 'sawtooth', 0.95, 0);
+      this._tone(680, 150, 'square', 0.45, 0);
+      this._tone(260, 220, 'sawtooth', 1.0, 180);
+      this._tone(520, 200, 'square', 0.45, 180);
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120, 60, 160]);
     }
   };
 
@@ -1558,6 +1737,7 @@
     formatTimeShort,
     todayStr,
     escHtml,
+    normalizeQrCode,
     downloadCsv,
     generateQrSvg
   };
