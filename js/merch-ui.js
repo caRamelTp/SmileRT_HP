@@ -1063,12 +1063,16 @@
             <div class="mini-stat"><div class="lbl">発注総数</div><div class="val">${sumTotal}</div></div>
           </div>
           <div class="bulk-bar">
-            <span style="font-size:0.82rem;font-weight:600;color:var(--m-ink-2)">箱へ一括投入</span>
-            <span style="font-size:0.8rem;color:var(--m-ink-3)">各種類</span>
-            <input type="number" class="form-input tnum" id="bulkQty_${escHtml(prod.id)}" value="10" min="1">
-            <span style="font-size:0.8rem;color:var(--m-ink-3)">枚</span>
-            <button class="btn btn-primary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', false)">全種を一括投入</button>
-            <button class="btn btn-secondary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', true)">箱0枚のみ補充</button>
+            <div class="bulk-bar-group">
+              <span style="font-size:0.82rem;font-weight:600;color:var(--m-ink-2)">箱へ一括投入</span>
+              <span style="font-size:0.8rem;color:var(--m-ink-3)">各種類</span>
+              <input type="number" class="form-input tnum" id="bulkQty_${escHtml(prod.id)}" value="10" min="1" inputmode="numeric">
+              <span style="font-size:0.8rem;color:var(--m-ink-3)">枚</span>
+            </div>
+            <div class="bulk-bar-btns">
+              <button class="btn btn-primary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', false)">全種を一括投入</button>
+              <button class="btn btn-secondary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', true)">箱0枚のみ補充</button>
+            </div>
           </div>
           <div class="variant-stock-grid">${cards}</div>
         </div>`;
@@ -1122,14 +1126,14 @@
         logsWrap.innerHTML = `<div class="text-small">操作履歴はありません</div>`;
       } else {
         const actLabel = { inject: '箱へ投入', return: '控えへ回収', adjust: '在庫調整' };
-        logsWrap.innerHTML = `<table class="data-table">
+        logsWrap.innerHTML = `<table class="data-table m-card-table">
           <thead><tr><th>日時</th><th>商品 / 種類</th><th>操作</th><th>枚数</th><th>担当</th></tr></thead>
           <tbody>${logs.map(l => `<tr>
-            <td class="tnum" style="white-space:nowrap">${formatDateTime(l.timestamp)}</td>
-            <td>${escHtml(l.productName)} / ${escHtml(l.variantName)}</td>
-            <td>${actLabel[l.action] || l.action}${l.note ? ` <span class="text-small">(${escHtml(l.note)})</span>` : ''}</td>
-            <td class="tnum" style="font-weight:700">${l.qty > 0 ? '+' + l.qty : l.qty}</td>
-            <td>${escHtml(l.staffName)}</td>
+            <td class="tnum mc-meta">${formatDateTime(l.timestamp)}</td>
+            <td class="col-wrap mc-title">${escHtml(l.productName)} / ${escHtml(l.variantName)}</td>
+            <td class="col-wrap mc-meta">${actLabel[l.action] || l.action}${l.note ? ` <span class="text-small">(${escHtml(l.note)})</span>` : ''}</td>
+            <td class="tnum mc-price" style="font-weight:700">${l.qty > 0 ? '+' + l.qty : l.qty}</td>
+            <td class="mc-meta">${escHtml(l.staffName)}</td>
           </tr>`).join('')}</tbody>
         </table>`;
       }
@@ -1284,17 +1288,17 @@
       if (displaySales.length === 0) {
         histWrap.innerHTML = `<div class="text-small">該当する販売履歴はありません</div>`;
       } else {
-        histWrap.innerHTML = `<table class="data-table">
+        histWrap.innerHTML = `<table class="data-table m-card-table">
           <thead><tr><th>日時</th><th>開催回</th><th>商品 / 種類</th><th>方法</th><th>担当</th><th style="text-align:right">金額</th><th style="text-align:center">操作</th></tr></thead>
           <tbody>${displaySales.slice(0, 200).map(s => `
             <tr style="${s.cancelled ? 'opacity:0.48;text-decoration:line-through' : ''}">
-              <td class="tnum" style="white-space:nowrap">${formatDateTime(s.timestamp)}</td>
-              <td>${escHtml(store.getSessionName(s.sessionId, s.sessionName))}</td>
-              <td><span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span> ${escHtml(s.productName)} / ${escHtml(s.variantName)}</td>
-              <td class="tnum">${s.method === 'qr' ? `QR (${escHtml(s.qrCode || '')})` : (s.method === 'tap' ? 'タップ' : '手動')}</td>
-              <td>${escHtml(s.staffName)}</td>
-              <td class="tnum" style="text-align:right;font-weight:600">${formatYen(s.price)}</td>
-              <td style="text-align:center">${s.cancelled
+              <td class="tnum mc-meta">${formatDateTime(s.timestamp)}</td>
+              <td class="col-wrap mc-meta">${escHtml(store.getSessionName(s.sessionId, s.sessionName))}</td>
+              <td class="col-wrap mc-title"><span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span> ${escHtml(s.productName)} / ${escHtml(s.variantName)}</td>
+              <td class="tnum mc-meta">${s.method === 'qr' ? `QR (${escHtml(s.qrCode || '')})` : (s.method === 'tap' ? 'タップ' : '手動')}</td>
+              <td class="mc-meta">${escHtml(s.staffName)}</td>
+              <td class="tnum mc-price" style="text-align:right;font-weight:600">${formatYen(s.price)}</td>
+              <td class="mc-actions-inline" style="text-align:center">${s.cancelled
                 ? `<span class="m-tag err">取消済</span>`
                 : `<button class="btn btn-ghost btn-sm" style="color:var(--m-err);padding:0.2rem 0.5rem" onclick="MerchApp.undoSale('${escHtml(s.id)}')">取消</button>`
               }</td>
@@ -1344,15 +1348,15 @@
       const rows = vars.map(v => {
         const qc = qrCounts[v.id] || { total: 0, available: 0, sold: 0 };
         return `<tr>
-          <td><input type="color" value="${escHtml(v.color || '#7cb9cc')}" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{color:this.value})"></td>
-          <td><input type="text" class="form-input" value="${escHtml(v.name)}" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{name:this.value})"></td>
-          <td style="width:90px"><input type="number" class="form-input tnum" value="${v.totalStock}" min="0" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{totalStock:this.value})"></td>
-          <td style="width:96px"><input type="number" class="form-input tnum" value="${v.priceOverride != null ? v.priceOverride : ''}" placeholder="${prod.price}" min="0" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{priceOverride:this.value})"></td>
-          <td class="tnum" style="white-space:nowrap;font-size:0.76rem;color:var(--m-ink-2)">
+          <td class="ve-color"><input type="color" value="${escHtml(v.color || '#7cb9cc')}" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{color:this.value})"></td>
+          <td class="ve-name"><input type="text" class="form-input" value="${escHtml(v.name)}" placeholder="種類・サイズ名" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{name:this.value})"></td>
+          <td class="ve-stock" data-label="総数" style="width:90px"><input type="number" class="form-input tnum" value="${v.totalStock}" min="0" inputmode="numeric" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{totalStock:this.value})"></td>
+          <td class="ve-price" data-label="個別単価（任意）" style="width:96px"><input type="number" class="form-input tnum" value="${v.priceOverride != null ? v.priceOverride : ''}" placeholder="${prod.price}" min="0" inputmode="numeric" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{priceOverride:this.value})"></td>
+          <td class="ve-status tnum" style="white-space:nowrap;font-size:0.76rem;color:var(--m-ink-2)">
             ${prod.type === 'random' ? `箱${v.boxStock} / 控${v.reserveStock} / 売${v.soldCount}` : `残${v.stock} / 売${v.soldCount}`}
-            ${qc.total > 0 ? `<br>QR: 有効${qc.available} / 済${qc.sold}` : ''}
+            ${qc.total > 0 ? ` ｜ QR: 有効${qc.available} / 済${qc.sold}` : ''}
           </td>
-          <td><button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.removeVariant('${escHtml(prod.id)}','${escHtml(v.id)}')" title="削除">✕</button></td>
+          <td class="ve-del"><button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.removeVariant('${escHtml(prod.id)}','${escHtml(v.id)}')" title="削除">✕</button></td>
         </tr>`;
       }).join('');
 
@@ -1542,20 +1546,24 @@
 
     wrap.innerHTML = `
       <div class="bulk-bar" style="margin-bottom:8px">
-        <span class="tnum" style="font-size:0.82rem;font-weight:700">発行枚数（計 ${totalSelected}枚）</span>
-        <input type="number" class="form-input tnum" id="qrBulkAllCount" value="${defaultQty}" min="0" max="500">
-        <button class="btn btn-secondary btn-sm" onclick="MerchApp.setAllQrCounts()">全種に一括セット</button>
-        ${prod.type === 'random' ? `<button class="btn btn-ghost btn-sm" onclick="MerchApp.setRemainingQrCounts()">未発行分を自動セット</button>` : ''}
+        <div class="bulk-bar-group">
+          <span class="tnum" style="font-size:0.82rem;font-weight:700">発行枚数（計 ${totalSelected}枚）</span>
+          <input type="number" class="form-input tnum" id="qrBulkAllCount" value="${defaultQty}" min="0" max="500" inputmode="numeric">
+        </div>
+        <div class="bulk-bar-btns">
+          <button class="btn btn-secondary btn-sm" onclick="MerchApp.setAllQrCounts()">全種に一括セット</button>
+          ${prod.type === 'random' ? `<button class="btn btn-ghost btn-sm" onclick="MerchApp.setRemainingQrCounts()">未発行分を自動セット</button>` : ''}
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:6px">
+      <div class="qr-count-grid">
         ${vars.map(v => {
           const issued = (qrCounts[v.id] && (qrCounts[v.id].available + qrCounts[v.id].sold)) || 0;
-          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border:1px solid var(--m-border);border-radius:7px;background:var(--m-subtle)">
-            <div style="min-width:0;font-size:0.8rem">
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid var(--m-border);border-radius:7px;background:var(--m-subtle);min-width:0">
+            <div style="min-width:0;flex:1;font-size:0.8rem">
               <div class="truncate" style="font-weight:600"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span> ${escHtml(v.name)}</div>
               <div class="tnum" style="font-size:0.7rem;color:var(--m-ink-3)">発行済 ${issued} / 総数 ${v.totalStock}</div>
             </div>
-            <input type="number" class="form-input tnum" style="width:58px;height:30px;padding:0 6px;text-align:center;font-size:0.83rem" min="0" max="500"
+            <input type="number" class="form-input tnum" style="width:64px;height:32px;padding:0 6px;text-align:center;font-size:0.84rem;flex-shrink:0" min="0" max="500" inputmode="numeric"
               value="${qrBatchCounts[v.id] ?? 0}" onchange="MerchApp.setSingleQrCount('${escHtml(v.id)}', this.value)">
           </div>`;
         }).join('')}
@@ -1911,15 +1919,15 @@
       wrap.innerHTML = `<div class="text-small">発行済みバッチはまだありません</div>`;
       return;
     }
-    wrap.innerHTML = `<table class="data-table">
+    wrap.innerHTML = `<table class="data-table m-card-table">
       <thead><tr><th>発行日時</th><th>種別</th><th>枚数</th><th>メモ</th><th>操作</th></tr></thead>
       <tbody>${batches.map(b => `
         <tr style="${b.voided ? 'opacity:0.5' : ''}">
-          <td class="tnum" style="white-space:nowrap">${formatDateTime(b.createdAt)}</td>
-          <td>${b.kind === 'unique' ? '個別QR' : '固定QR'} ${b.voided ? '<span class="m-tag err">無効</span>' : ''}</td>
-          <td class="tnum" style="font-weight:700">${b.totalCount}枚</td>
-          <td>${escHtml(b.note || '-')}</td>
-          <td style="white-space:nowrap">
+          <td class="tnum mc-meta">${formatDateTime(b.createdAt)}</td>
+          <td class="mc-title">${b.kind === 'unique' ? '個別QR' : '固定QR'} ${b.voided ? '<span class="m-tag err">無効</span>' : ''}</td>
+          <td class="tnum mc-price" style="font-weight:700">${b.totalCount}枚</td>
+          <td class="col-wrap mc-meta">${escHtml(b.note || '-')}</td>
+          <td class="mc-actions">
             <button class="btn btn-secondary btn-sm" onclick="MerchApp.reprintBatch('${escHtml(b.id)}')">再印刷</button>
             <button class="btn btn-ghost btn-sm" onclick="MerchApp.exportBatchTepra('${escHtml(b.id)}')">CSV</button>
             ${!b.voided && b.kind === 'unique' ? `<button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.voidBatch('${escHtml(b.id)}')">無効化</button>` : ''}

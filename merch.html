@@ -51,10 +51,15 @@
         }
 
         .tnum { font-variant-numeric: tabular-nums; }
+        .flex-wrap { flex-wrap: wrap; }
         .m-ico {
             width: 15px; height: 15px; flex-shrink: 0;
             stroke: currentColor; fill: none; stroke-width: 1.75;
             stroke-linecap: round; stroke-linejoin: round;
+        }
+        .merch-panel, .pos-grid > *, .setting-split > *, .m-card, .subtotal-bar, .merch-topbar {
+            min-width: 0;
+            max-width: 100%;
         }
 
         /* --- 認証オーバーレイ --- */
@@ -215,28 +220,31 @@
             display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
             gap: 10px 12px;
         }
-        .subtotal-calc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; }
+        .subtotal-calc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+        .cash-input-group { display: flex; align-items: center; gap: 6px; }
         .subtotal-calc input {
-            width: 122px; height: 36px; padding: 0 10px; font-size: 0.88rem; font-weight: 700;
+            width: 126px; height: 36px; padding: 0 10px; font-size: 0.9rem; font-weight: 700;
         }
         .cash-quick-btns { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
         .cash-chip {
             height: 32px; padding: 0 9px; border-radius: 7px;
             border: 1px solid var(--m-border); background: var(--m-subtle);
             color: var(--m-ink-2); font-family: var(--font-sans);
-            font-size: 0.76rem; font-weight: 600; cursor: pointer;
+            font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap;
             transition: border-color 120ms ease, color 120ms ease;
         }
         .cash-chip:hover { border-color: var(--m-border-strong); color: var(--m-ink); }
+        .subtotal-action-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .change-display {
-            display: inline-flex; align-items: center; height: 36px; padding: 0 12px;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-height: 36px; padding: 4px 12px;
             font-size: 0.86rem; font-weight: 700; border-radius: 7px;
             background: var(--m-subtle); border: 1px solid var(--m-border); color: var(--m-ink-2);
             white-space: nowrap;
         }
         .change-display.short { color: var(--m-err); background: var(--m-err-soft); border-color: rgba(184,66,66,0.3); }
         .change-display.ok { color: var(--m-ok); background: var(--m-ok-soft); border-color: rgba(47,125,95,0.28); }
-        .checkout-submit-btn { height: 38px; padding: 0 18px; font-size: 0.88rem; font-weight: 700; }
+        .checkout-submit-btn { height: 38px; padding: 0 18px; font-size: 0.88rem; font-weight: 700; white-space: nowrap; }
 
         /* --- レジ・スキャン 2カラム --- */
         .pos-grid {
@@ -525,21 +533,243 @@
         .fine-grid label { font-size: 0.72rem; color: var(--m-ink-2); display: block; margin-bottom: 3px; }
         .fine-grid input { height: 32px; padding: 0 8px; font-size: 0.84rem; }
 
-        .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .modal { background: var(--m-surface) !important; }
+        .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+        .table-scroll .data-table { width: 100%; border-collapse: collapse; }
+        .table-scroll .data-table th,
+        .table-scroll .data-table td { white-space: nowrap; }
+        .table-scroll .data-table td.col-wrap {
+            white-space: normal; min-width: 150px; max-width: 260px; word-break: break-word;
+        }
+        .stock-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 8px 12px; margin-bottom: 14px;
+        }
+        .stock-filter-group { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-width: 0; }
+        .stock-filter-group label { font-size: 0.82rem; font-weight: 600; color: var(--m-ink-2); white-space: nowrap; }
+        .stock-filter-group select { flex: 1; min-width: 0; max-width: 300px; height: 34px; padding: 0 28px 0 10px; font-size: 0.85rem; }
+
+        .sales-filter-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        }
+        .sales-filter-bar select {
+            width: auto; min-width: 140px; max-width: 100%;
+            height: 34px; padding: 0 28px 0 10px; font-size: 0.84rem;
+        }
+        .sales-filter-actions {
+            display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap;
+        }
+        .sales-filter-actions .form-check { white-space: nowrap; font-size: 0.8rem; color: var(--m-ink-2); }
+
+        .fine-save-row {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+        }
+        .fine-save-row .form-check { white-space: nowrap; font-size: 0.8rem; flex-shrink: 0; }
+        .fine-save-controls { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 1 1 220px; justify-content: flex-end; min-width: 0; }
+        .fine-save-controls input { flex: 1; min-width: 0; max-width: 220px; height: 32px; padding: 0 10px; font-size: 0.82rem; }
+        .qr-action-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+        .qr-count-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px; }
+        .bulk-bar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .bulk-bar-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         #printArea { display: none; }
 
-        /* --- モバイル調整 --- */
+        /* --- モバイル・タブレット調整 --- */
         @media (max-width: 860px) {
             .pos-grid { grid-template-columns: 1fr; }
             .kpi-grid { grid-template-columns: repeat(2, 1fr); }
         }
+        @media (max-width: 720px) {
+            /* 種類・サイズ編集テーブルをスマホで入力しやすい縦積みカード形式へ変換 */
+            .variant-edit-table,
+            .variant-edit-table tbody { display: block; width: 100%; }
+            .variant-edit-table thead { display: none; }
+            .variant-edit-table tr {
+                display: grid;
+                grid-template-columns: 32px 1fr 1fr 34px;
+                grid-template-areas:
+                    "color name name del"
+                    "stock stock price price"
+                    "status status status status";
+                gap: 8px 6px;
+                align-items: center;
+                padding: 10px;
+                margin-bottom: 8px;
+                border: 1px solid var(--m-border);
+                border-radius: 9px;
+                background: var(--m-subtle);
+            }
+            .variant-edit-table tr:last-child { margin-bottom: 0; }
+            .variant-edit-table td {
+                display: block; width: auto !important; padding: 0; border-bottom: none; min-width: 0;
+            }
+            .variant-edit-table td.ve-color { grid-area: color; }
+            .variant-edit-table td.ve-name { grid-area: name; }
+            .variant-edit-table td.ve-del { grid-area: del; text-align: right; }
+            .variant-edit-table td.ve-stock { grid-area: stock; }
+            .variant-edit-table td.ve-price { grid-area: price; }
+            .variant-edit-table td.ve-status {
+                grid-area: status;
+                padding-top: 6px;
+                border-top: 1px dashed var(--m-border);
+                white-space: normal !important;
+                font-size: 0.74rem;
+            }
+            .variant-edit-table td.ve-stock::before,
+            .variant-edit-table td.ve-price::before {
+                content: attr(data-label);
+                display: block;
+                font-size: 0.68rem;
+                font-weight: 600;
+                color: var(--m-ink-3);
+                margin-bottom: 2px;
+            }
+            .variant-edit-table input[type="text"],
+            .variant-edit-table input[type="number"] {
+                width: 100%; height: 34px; background: var(--m-surface);
+            }
+            .variant-edit-table td.ve-del .btn { width: 32px; height: 32px; padding: 0; }
+        }
         @media (max-width: 600px) {
             .m-card { padding: 14px; }
-            .merch-tabs { gap: 0; }
-            .merch-tab-btn { flex: 1; padding: 10px 4px; font-size: 0.8rem; text-align: center; }
+            .m-card-tight { padding: 12px; }
+            .page-wrapper > .container.mt-lg { margin-top: 12px; }
+
+            /* コンテキストツールバーの整列 */
+            .merch-topbar { padding: 10px 12px; gap: 8px; margin-bottom: 12px; }
+            .merch-field { flex: 1 1 100%; gap: 6px; }
+            .merch-field label { width: 58px; flex-shrink: 0; }
+            .merch-meta-tools {
+                width: 100%; margin-left: 0; justify-content: space-between;
+                padding-top: 8px; border-top: 1px solid var(--m-border);
+            }
+            .merch-meta-right { display: flex; align-items: center; gap: 6px; }
+
+            /* タブバー：320pxでも4タブ全収まり */
+            .merch-tabs { gap: 0; margin-bottom: 14px; }
+            .merch-tab-btn { flex: 1; padding: 10px 2px; font-size: 0.78rem; text-align: center; }
+
+            /* お会計カート：片手操作しやすい均等レイアウト */
+            .subtotal-bar { padding: 13px 14px; gap: 10px; }
+            .subtotal-amount { font-size: 1.55rem; }
+            .subtotal-pay-row { flex-direction: column; align-items: stretch; gap: 8px; }
+            .subtotal-calc { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+            .cash-input-group { width: 100%; }
+            .subtotal-calc input { flex: 1; width: auto; min-width: 0; height: 40px; }
+            .cash-input-group .cash-chip { height: 40px; padding: 0 14px; }
+            .cash-quick-btns {
+                display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%;
+            }
+            .cash-quick-btns .cash-chip {
+                padding: 0 2px; font-size: 0.72rem; height: 34px; text-align: center;
+                display: flex; align-items: center; justify-content: center;
+            }
+            .subtotal-action-row { flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+            .change-display { width: 100%; white-space: normal; text-align: center; padding: 6px 10px; }
+            .checkout-submit-btn { width: 100%; height: 44px; font-size: 0.94rem; }
+
+            /* スキャナー操作 */
+            .mode-btn { font-size: 0.78rem; padding: 0 4px; white-space: nowrap; }
+            .scanner-controls .btn { flex: 1 1 auto; justify-content: center; }
+            .scan-manual-row input { min-width: 0; }
+            .scan-hud { padding: 12px; }
+            .scan-hud-icon { width: 40px; height: 40px; margin-bottom: 6px; }
+            .scan-hud-main { font-size: 1.12rem; }
+            .scan-hud-sub { font-size: 0.8rem; }
+
+            /* 通常グッズタップグリッド */
+            .tap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+            .tap-item-btn { padding: 9px 10px; min-width: 0; }
+
+            /* 在庫・箱管理 */
+            .stock-toolbar { flex-direction: column; align-items: stretch; }
+            .stock-filter-group { flex: none; width: 100%; }
+            .stock-filter-group select { max-width: none; }
+            .stock-toolbar > .btn { width: 100%; justify-content: center; }
             .stock-summary-strip { grid-template-columns: repeat(2, 1fr); }
-            .mini-stat { border-bottom: 1px solid var(--m-border); }
-            .subtotal-amount { font-size: 1.45rem; }
+            .mini-stat { border-bottom: 1px solid var(--m-border); padding: 10px 8px; }
+            .mini-stat:nth-child(2n) { border-right: none; }
+            .mini-stat:nth-child(n+3) { border-bottom: none; }
+            .bulk-bar { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
+            .bulk-bar input[type="number"] { width: 76px; }
+            .bulk-bar-btns { width: 100%; }
+            .bulk-bar-btns .btn { flex: 1; justify-content: center; }
+            .variant-stock-grid { grid-template-columns: 1fr; }
+
+            /* モバイル履歴テーブル（販売履歴・バッチ履歴・投入履歴）を横スクロール不要のカード行へ変換 */
+            .m-card-table,
+            .m-card-table tbody { display: block; width: 100%; }
+            .m-card-table thead { display: none; }
+            .m-card-table tr {
+                display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                gap: 4px 10px; padding: 10px 2px; border-bottom: 1px solid var(--m-border);
+            }
+            .m-card-table tr:last-child { border-bottom: none; }
+            .m-card-table td {
+                display: block; padding: 0 !important; border: none !important;
+                white-space: normal !important; max-width: none !important; min-width: 0 !important;
+                text-align: left !important;
+            }
+            .m-card-table td.mc-title { flex: 1 1 100%; font-weight: 700; font-size: 0.86rem; color: var(--m-ink); order: 1; }
+            .m-card-table td.mc-meta { font-size: 0.75rem; color: var(--m-ink-3); order: 2; }
+            .m-card-table td.mc-price { font-size: 0.9rem; font-weight: 800; color: var(--m-ink); order: 3; margin-left: auto; }
+            .m-card-table td.mc-actions {
+                flex: 1 1 100%; display: flex; gap: 6px; padding-top: 6px !important; order: 4;
+            }
+            .m-card-table td.mc-actions .btn { flex: 1; justify-content: center; }
+            .m-card-table td.mc-actions-inline { order: 3; }
+
+            /* 売上集計フィルタ（2段整列・はみ出しゼロ） */
+            .sales-filter-bar {
+                display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+            }
+            .sales-filter-bar select { width: 100%; min-width: 0; }
+            #salesFilterSession { grid-column: 1 / -1; }
+            .sales-filter-actions {
+                grid-column: 1 / -1; margin-left: 0; justify-content: space-between;
+                padding-top: 4px;
+            }
+            .kpi-card { padding: 12px; }
+            .kpi-card .v { font-size: 1.32rem; }
+
+            /* 商品設定・QR印刷 */
+            .prod-accordion summary { padding: 11px 12px; font-size: 0.88rem; }
+            .prod-accordion-body { padding: 12px; }
+            .qr-tpl-grid { grid-template-columns: 1fr; gap: 6px; }
+            .qr-tpl-card { padding: 8px 10px; }
+            .qr-count-grid { grid-template-columns: 1fr; }
+            .fine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .fine-save-row { flex-direction: column; align-items: stretch; }
+            .fine-save-controls { margin-left: 0; width: 100%; flex: none; }
+            .fine-save-controls input { max-width: none; }
+            .qr-action-btns { flex-direction: column; }
+            .qr-action-btns .btn { width: 100%; justify-content: center; }
+
+            /* iOS Safari フォーカス時自動ズーム防止（16px以上） */
+            input[type="text"],
+            input[type="number"],
+            input[type="password"],
+            input[type="date"],
+            select.form-select {
+                font-size: 16px !important;
+            }
+            select.form-select {
+                padding-right: 32px !important;
+            }
+            .toast { padding: 8px 12px; font-size: 0.8rem; }
+        }
+        @media (max-width: 480px) {
+            /* 物販ページ内のヘッダーナビ5項目が1行に綺麗に収まるよう調整 */
+            .site-nav a {
+                white-space: nowrap;
+                padding: 6px 4px;
+                font-size: 0.76rem;
+            }
+        }
+        @media (max-width: 350px) {
+            .site-nav a { font-size: 0.7rem; padding: 6px 2px; }
+            .merch-tab-btn { font-size: 0.72rem; padding: 9px 1px; }
+            .mode-btn { font-size: 0.72rem; }
+            .cash-quick-btns .cash-chip { font-size: 0.68rem; }
         }
 
         /* --- 印刷CSS（A4ラベル・テプラをミリ単位で正確出力） --- */
@@ -632,8 +862,10 @@
                         <span class="conn-dot" id="connDot"></span>
                         <span id="connText">接続中</span>
                     </span>
-                    <button class="tool-chip" id="soundToggleBtn" onclick="MerchApp.toggleSound()" title="スキャン音量を切替（大 / 中 / OFF）">音: 大</button>
-                    <button class="tool-chip" id="themeToggleBtn" onclick="MerchApp.toggleTheme()">テーマ</button>
+                    <div class="merch-meta-right">
+                        <button class="tool-chip" id="soundToggleBtn" onclick="MerchApp.toggleSound()" title="スキャン音量を切替（大 / 中 / OFF）">音: 大</button>
+                        <button class="tool-chip" id="themeToggleBtn" onclick="MerchApp.toggleTheme()">テーマ</button>
+                    </div>
                 </div>
             </div>
 
@@ -667,17 +899,19 @@
 
                     <div class="subtotal-pay-row">
                         <div class="subtotal-calc">
-                            <input type="number" class="form-input tnum" id="receivedCashInput" placeholder="お預かり（円）" min="0" step="100" oninput="MerchApp.updateChangeCalc()">
+                            <div class="cash-input-group">
+                                <input type="number" class="form-input tnum" id="receivedCashInput" placeholder="お預かり（円）" min="0" step="100" inputmode="numeric" oninput="MerchApp.updateChangeCalc()">
+                                <button type="button" class="cash-chip" onclick="MerchApp.clearCashInput()" title="お預かりをクリア">C</button>
+                            </div>
                             <div class="cash-quick-btns">
                                 <button type="button" class="cash-chip" onclick="MerchApp.setExactCash()">ぴったり</button>
                                 <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(500)">+500</button>
                                 <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(1000)">+1000</button>
                                 <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(5000)">+5000</button>
                                 <button type="button" class="cash-chip tnum" onclick="MerchApp.addCash(10000)">+10000</button>
-                                <button type="button" class="cash-chip" onclick="MerchApp.clearCashInput()">C</button>
                             </div>
                         </div>
-                        <div class="flex items-center gap-sm flex-wrap">
+                        <div class="subtotal-action-row">
                             <span class="change-display tnum" id="changeDisplay">商品を追加してください</span>
                             <button class="btn btn-primary checkout-submit-btn" id="checkoutConfirmBtn" onclick="MerchApp.confirmCheckout()" disabled>会計を確定</button>
                         </div>
@@ -758,10 +992,10 @@
                  TAB 2: 在庫・箱管理
                  ===================================================== -->
             <section class="merch-panel" id="panel-stock">
-                <div class="flex flex-wrap items-center justify-between gap-sm mb-md">
-                    <div class="flex items-center gap-sm flex-wrap">
-                        <label for="stockProductFilter" style="font-size:0.82rem;font-weight:600;color:var(--m-ink-2)">商品フィルタ</label>
-                        <select class="form-select" id="stockProductFilter" style="width:auto;min-width:190px;height:34px;padding:0 28px 0 10px;font-size:0.85rem" onchange="MerchApp.renderStockTab()"></select>
+                <div class="stock-toolbar">
+                    <div class="stock-filter-group">
+                        <label for="stockProductFilter">商品フィルタ</label>
+                        <select class="form-select" id="stockProductFilter" onchange="MerchApp.renderStockTab()"></select>
                     </div>
                     <button class="btn btn-secondary btn-sm" onclick="MerchApp.switchTab('setup')">商品・種類を編集</button>
                 </div>
@@ -778,14 +1012,16 @@
                  ===================================================== -->
             <section class="merch-panel" id="panel-sales">
                 <div class="m-card m-card-tight mb-md">
-                    <div class="flex flex-wrap items-center gap-sm">
-                        <select class="form-select" id="salesFilterSession" style="width:auto;min-width:170px;height:34px;padding:0 28px 0 10px;font-size:0.84rem" onchange="MerchApp.renderSalesTab()"></select>
-                        <select class="form-select" id="salesFilterStaff" style="width:auto;min-width:130px;height:34px;padding:0 28px 0 10px;font-size:0.84rem" onchange="MerchApp.renderSalesTab()"></select>
-                        <select class="form-select" id="salesFilterProduct" style="width:auto;min-width:150px;height:34px;padding:0 28px 0 10px;font-size:0.84rem" onchange="MerchApp.renderSalesTab()"></select>
-                        <label class="form-check" style="margin-left:auto;font-size:0.8rem;color:var(--m-ink-2)">
-                            <input type="checkbox" id="salesShowCancelled" onchange="MerchApp.renderSalesTab()"> 取消済を含む
-                        </label>
-                        <button class="btn btn-secondary btn-sm" onclick="MerchApp.exportSalesCsv()">CSV出力</button>
+                    <div class="sales-filter-bar">
+                        <select class="form-select" id="salesFilterSession" onchange="MerchApp.renderSalesTab()"></select>
+                        <select class="form-select" id="salesFilterStaff" onchange="MerchApp.renderSalesTab()"></select>
+                        <select class="form-select" id="salesFilterProduct" onchange="MerchApp.renderSalesTab()"></select>
+                        <div class="sales-filter-actions">
+                            <label class="form-check">
+                                <input type="checkbox" id="salesShowCancelled" onchange="MerchApp.renderSalesTab()"> 取消済を含む
+                            </label>
+                            <button class="btn btn-secondary btn-sm" onclick="MerchApp.exportSalesCsv()">CSV出力</button>
+                        </div>
                     </div>
                 </div>
 
@@ -881,12 +1117,14 @@
                                     <div><label>ズレ補正X(mm)</label><input type="number" step="0.2" class="form-input" id="ftOffX" oninput="MerchApp.onFineTuneInput()"></div>
                                     <div><label>ズレ補正Y(mm)</label><input type="number" step="0.2" class="form-input" id="ftOffY" oninput="MerchApp.onFineTuneInput()"></div>
                                 </div>
-                                <div class="flex flex-wrap items-center gap-sm mt-sm">
-                                    <label class="form-check" style="font-size:0.8rem">
+                                <div class="fine-save-row">
+                                    <label class="form-check">
                                         <input type="checkbox" id="ftIsCircle" onchange="MerchApp.onFineTuneInput()"> 丸型シール
                                     </label>
-                                    <input type="text" class="form-input" id="customTplName" placeholder="マイテンプレート名" style="max-width:210px;height:32px;padding:0 10px;font-size:0.82rem;margin-left:auto">
-                                    <button class="btn btn-secondary btn-sm" onclick="MerchApp.saveCurrentAsCustomTemplate()">テンプレート保存</button>
+                                    <div class="fine-save-controls">
+                                        <input type="text" class="form-input" id="customTplName" placeholder="マイテンプレート名">
+                                        <button class="btn btn-secondary btn-sm" style="white-space:nowrap;flex-shrink:0" onclick="MerchApp.saveCurrentAsCustomTemplate()">テンプレート保存</button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -915,7 +1153,7 @@
                             <div id="qrSinglePreview"></div>
                         </div>
 
-                        <div class="flex flex-wrap gap-sm mb-lg">
+                        <div class="qr-action-btns">
                             <button class="btn btn-primary btn-sm" onclick="MerchApp.generateAndPrint(false)">QRを発行して印刷</button>
                             <button class="btn btn-secondary btn-sm" onclick="MerchApp.generateAndTepraCsv()">QRを発行してテプラ用CSV出力</button>
                             <button class="btn btn-ghost btn-sm" onclick="MerchApp.printAlignmentTest()">位置合わせテスト印刷（発行なし）</button>
