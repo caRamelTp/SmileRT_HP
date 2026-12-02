@@ -15,17 +15,8 @@
 
   const store = new MerchStore();
 
-  // タブ／端末固有ID（同一ブラウザの2タブでも別レジ端末として厳密に区別）
-  function getOrCreateDeviceId() {
-    let id = '';
-    try { id = sessionStorage.getItem(MERCH_DEVICE_KEY) || ''; } catch (_) { /* ignore */ }
-    if (!id) {
-      id = genId('dev');
-      try { sessionStorage.setItem(MERCH_DEVICE_KEY, id); } catch (_) { /* ignore */ }
-    }
-    return id;
-  }
-  const deviceId = getOrCreateDeviceId();
+  // ページ読込ごとに完全ユニークな端末IDを発行（タブ複製でsessionStorageがコピーされても別端末として厳密区別）
+  const deviceId = genId('dev');
 
   // --- App State ---
   let currentTab = 'pos';
@@ -308,10 +299,11 @@
         latestPrice = store.getVariantPrice(prod, variant);
         if (item.qrCode && item.qrKind === 'unique') {
           const qr = state.qrCodes[item.qrCode];
+          const activeHold = store.getActiveQrHold(qr);
           if (!qr) invalidReason = 'QR不明';
           else if (qr.status === 'sold') invalidReason = '別レジ販売済';
           else if (qr.status === 'void') invalidReason = '無効QR';
-          else if (store.isActiveHold(qr) && qr.heldByDevice && qr.heldByDevice !== deviceId) invalidReason = '他レジ会計中';
+          else if (activeHold && activeHold.deviceId && activeHold.deviceId !== deviceId) invalidReason = '他レジ会計中';
         }
         if (!invalidReason) {
           const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
@@ -464,8 +456,8 @@
   async function removeCartItem(index) {
     if (index < 0 || index >= cartItems.length) return;
     const removed = cartItems.splice(index, 1)[0];
-    if (removed && removed.qrCode && removed.qrKind === 'unique') {
-      await store.releaseQrHold(removed.qrCode, deviceId);
+    if (removed) {
+      await store.releaseCartItemHold(removed, deviceId);
     }
     renderSubtotal();
     renderPosTab();
@@ -473,12 +465,12 @@
   }
 
   async function resetSubtotal() {
-    const heldCodes = cartItems.filter(it => it.qrCode && it.qrKind === 'unique').map(it => it.qrCode);
+    const itemsCopy = [...cartItems];
     cartItems = [];
     const input = document.getElementById('receivedCashInput');
     if (input) input.value = '';
-    for (const c of heldCodes) {
-      await store.releaseQrHold(c, deviceId);
+    for (const it of itemsCopy) {
+      await store.releaseCartItemHold(it, deviceId);
     }
     await store.releaseDeviceHolds(deviceId);
     renderSubtotal();
@@ -797,19 +789,19 @@
           flashViewport('flash-inspect');
           const pName = info.product ? info.product.name : '不明な商品';
           const vName = info.variant ? info.variant.name : '不明な種類';
-          const activeHeld = store.isActiveHold(info.qr);
-          const stShort = info.qr.status === 'sold' ? '販売済' : (info.qr.status === 'void' ? '無効化済' : (activeHeld ? `会計中(${info.qr.heldByStaff || '他レジ'})` : '未販売'));
+          const activeHold = store.getActiveQrHold(info.qr);
+          const stShort = info.qr.status === 'sold' ? '販売済' : (info.qr.status === 'void' ? '無効化済' : (activeHold ? `会計中(${activeHold.staffName || '他レジ'})` : '未販売'));
           const stDetail = info.qr.status === 'sold'
             ? `販売済（${info.qr.soldBy || ''} ${formatTimeShort(info.qr.soldAt)}）`
             : (info.qr.status === 'void'
               ? '無効化済'
-              : (activeHeld ? `他レジ会計中（${info.qr.heldByStaff || '不明'} ${formatTimeShort(info.qr.heldAt)}）` : '未販売'));
+              : (activeHold ? `他レジ会計中（${activeHold.staffName || '不明'} ${formatTimeShort(activeHold.at)}）` : '未販売'));
           const remainText = info.product && info.variant
             ? (info.product.type === 'random' ? ` ／ 箱残り ${info.variant.boxStock}・控え ${info.variant.reserveStock}` : ` ／ 在庫 ${info.variant.stock}`)
             : '';
           showScanHud('inspect', `中身確認 · ${stShort}`, vName, `${pName}${remainText}`, 1200);
           setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stDetail}${remainText}`, { pulse: true, countUp: true, badge: '中身確認' });
-          if (activeHeld) {
+          if (activeHold) {
             const subEl = document.getElementById('scanResultSub');
             if (subEl) {
               subEl.innerHTML += ` <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:0.1rem 0.45rem;color:var(--m-err)" data-code="${escHtml(code)}" onclick="MerchApp.forceReleaseHold(this.dataset.code)">仮確保を強制解除</button>`;
@@ -852,7 +844,9 @@
         } else if (res.reason === 'in_cart' && res.variant) {
           hudSub = `${res.variant.name}（${res.code}）`;
         } else if (res.reason === 'out_of_stock' && res.variant) {
-          hudSub = `${res.variant.name} · 在庫タブから補充してください`;
+          hudSub = (res.otherStaffs && res.otherStaffs.length > 0)
+            ? `${res.variant.name}（${res.otherStaffs.join('・')} が会計中）`
+            : `${res.variant.name} · 在庫タブから補充してください`;
         } else if (res.variant) {
           hudSub = `${res.product ? res.product.name + ' / ' : ''}${res.variant.name}`;
         }
@@ -865,7 +859,7 @@
     }
   }
 
-  // --- Tap / Manual Add to Cart ---
+  // --- Tap / Manual Add to Cart (全商品リアルタイム在庫枠仮確保) ---
   async function tapSell(productId, variantId, method = 'tap') {
     Feedback.unlock();
     const tapKey = `${productId}::${variantId}`;
@@ -874,7 +868,10 @@
     lastTapKey = tapKey;
     lastTapAt = now;
 
-    const res = store.validateDirectForCart({ productId, variantId, method }, cartItems, deviceId);
+    const res = await store.holdDirectForCart({ productId, variantId, method }, cartItems, {
+      deviceId,
+      staffName: currentStaffName
+    });
     if (res.ok) {
       cartItems.push(res.item);
       Feedback.success();
@@ -895,7 +892,10 @@
       const isOut = res.reason === 'out_of_stock';
       if (isOut) {
         const label = res.product && res.product.type === 'random' ? '箱在庫不足' : '在庫切れ';
-        showScanHud('err', '在庫不足（追加不可）', label, res.variant ? `${res.variant.name} · 補充してください` : '', 1400);
+        const sub = (res.otherStaffs && res.otherStaffs.length > 0)
+          ? `${res.variant ? res.variant.name : ''}（${res.otherStaffs.join('・')} が会計中）`
+          : (res.variant ? `${res.variant.name} · 補充してください` : '');
+        showScanHud('err', '在庫不足（追加不可）', label, sub, 1400);
         setScanBanner('err', `${label}（ブロック）`, res.message, { pulse: true, countUp: true, badge: '在庫不足' });
       }
       showToast(res.message || 'カートに追加できませんでした', 'error');
@@ -925,11 +925,12 @@
           const btns = vars.map(v => {
             const price = store.getVariantPrice(prod, v);
             const rawStock = Number(v.stock) || 0;
-            const inCart = getInCartCount(prod.id, v.id);
-            const effStock = rawStock - inCart;
+            const holdStats = store.getVariantHoldStats(v, deviceId);
+            const inMyCart = getInCartCount(prod.id, v.id);
+            const effStock = rawStock - Math.max(inMyCart, holdStats.mine) - holdStats.others;
             const cls = effStock <= 0 ? 'soldout' : (effStock <= (prod.lowStockThreshold || 2) ? 'low' : '');
-            const cartBadge = inCart > 0 ? `<span class="tap-cart-pill tnum">+${inCart}</span>` : '';
-            const stockText = effStock <= 0 ? '売切' : `残 ${effStock}`;
+            const cartBadge = inMyCart > 0 ? `<span class="tap-cart-pill tnum">+${inMyCart}</span>` : '';
+            const stockText = effStock <= 0 ? (holdStats.others > 0 && inMyCart === 0 ? '会計中' : '売切') : `残 ${effStock}`;
             return `<button class="tap-item-btn ${cls}" ${effStock <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','tap')">
               <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span>${cartBadge}</span>
               <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${stockText}</span></span>
@@ -1009,12 +1010,11 @@
         const sumSold = vars.reduce((a, v) => a + (v.soldCount || 0), 0);
         const zeroCount = vars.filter(v => (v.boxStock || 0) <= 0).length;
 
-        const qrCounts = store.getQrCountsByVariant(prod.id);
         const cards = vars.map(v => {
           const box = Number(v.boxStock) || 0;
           const res = Number(v.reserveStock) || 0;
           const sold = Number(v.soldCount) || 0;
-          const heldCnt = (qrCounts[v.id] && qrCounts[v.id].held) || 0;
+          const heldCnt = store.getVariantHoldStats(v, '').total;
           let cardCls = '';
           let boxCls = 'box-ok';
           let badge = '';
@@ -1042,7 +1042,7 @@
             <div class="vsc-actions">
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.moveVariantBox('${escHtml(prod.id)}','${escHtml(v.id)}',1)" ${res <= 0 ? 'disabled' : ''}>+1 投入</button>
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.moveVariantBox('${escHtml(prod.id)}','${escHtml(v.id)}',5)" ${res <= 0 ? 'disabled' : ''}>+5 投入</button>
-              <button class="btn btn-ghost btn-sm" onclick="MerchApp.moveVariantBox('${escHtml(prod.id)}','${escHtml(v.id)}',-1)" ${box <= 0 ? 'disabled' : ''}>-1 回収</button>
+              <button class="btn btn-ghost btn-sm" onclick="MerchApp.moveVariantBox('${escHtml(prod.id)}','${escHtml(v.id)}',-1)" ${box - heldCnt <= 0 ? 'disabled' : ''}>-1 回収</button>
             </div>
           </div>`;
         }).join('');
@@ -1079,13 +1079,15 @@
         const cards = vars.map(v => {
           const st = Number(v.stock) || 0;
           const sold = Number(v.soldCount) || 0;
+          const heldCnt = store.getVariantHoldStats(v, '').total;
           const price = store.getVariantPrice(prod, v);
           const cardCls = st < 0 ? 'status-neg' : (st === 0 ? 'status-zero' : (st <= lowTh ? 'status-low' : ''));
           const numCls = st < 0 ? 'box-neg' : (st === 0 ? 'box-zero' : (st <= lowTh ? 'box-low' : 'box-ok'));
+          const heldBadge = heldCnt > 0 ? `<span class="m-tag accent">会計中 ${heldCnt}</span>` : '';
           return `<div class="variant-stock-card ${cardCls}">
             <div class="vsc-head">
               <div class="vsc-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span>${escHtml(v.name)}</div>
-              <span class="text-small tnum">${formatYen(price)}</span>
+              <div class="flex items-center gap-xs">${heldBadge}<span class="text-small tnum">${formatYen(price)}</span></div>
             </div>
             <div class="vsc-nums tnum" style="grid-template-columns:repeat(2,1fr)">
               <div class="vsc-num-box ${numCls}"><div class="k">在庫</div><div class="n">${st}</div></div>
@@ -1094,7 +1096,7 @@
             <div class="vsc-actions">
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',1)">+1</button>
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',5)">+5</button>
-              <button class="btn btn-ghost btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',-1)" ${st <= 0 ? 'disabled' : ''}>-1</button>
+              <button class="btn btn-ghost btn-sm" onclick="MerchApp.adjustNormal('${escHtml(prod.id)}','${escHtml(v.id)}',-1)" ${st - heldCnt <= 0 ? 'disabled' : ''}>-1</button>
             </div>
           </div>`;
         }).join('');
@@ -1137,7 +1139,7 @@
   async function moveVariantBox(prodId, varId, qty) {
     const r = await store.moveToBox(prodId, varId, qty, currentStaffName, qty > 0 ? '個別補充' : '個別回収');
     if (r.moved === 0) {
-      showToast(qty > 0 ? '手元在庫が0枚です' : '箱在庫が0枚です', 'error');
+      showToast(qty > 0 ? '手元在庫が0枚です' : '回収できる空き箱在庫がありません（会計中分は回収不可）', 'error');
     } else {
       showToast(r.moved > 0 ? `箱へ +${r.moved}枚 投入しました` : `控えへ ${Math.abs(r.moved)}枚 回収しました`, 'success');
     }
@@ -1162,7 +1164,7 @@
   async function adjustNormal(prodId, varId, delta) {
     const r = await store.adjustNormalStock(prodId, varId, delta, currentStaffName);
     if (!r || r.adjusted === 0) {
-      showToast('在庫は0未満にできません', 'error');
+      showToast('在庫を減らせません（0未満、または他レジ会計中です）', 'error');
       return;
     }
     showToast(`在庫を ${delta > 0 ? '+' + delta : delta} 調整しました`, 'success');
@@ -2060,10 +2062,12 @@
     wrap.innerHTML = store.getVariants(prod).map(v => {
       const price = store.getVariantPrice(prod, v);
       const rawAvail = prod.type === 'random' ? (Number(v.boxStock) || 0) : (Number(v.stock) || 0);
+      const holdStats = store.getVariantHoldStats(v, deviceId);
       const inCart = getInCartCount(prod.id, v.id);
-      const otherHeld = store.getOtherHeldCount(prod.id, v.id, deviceId);
-      const avail = rawAvail - inCart - otherHeld;
-      const rem = avail <= 0 ? '在庫0（不可）' : (prod.type === 'random' ? `箱 ${avail}` : `残 ${avail}`);
+      const avail = rawAvail - Math.max(inCart, holdStats.mine) - holdStats.others;
+      const rem = avail <= 0
+        ? (holdStats.others > 0 && inCart === 0 ? '他レジ会計中' : '在庫0（不可）')
+        : (prod.type === 'random' ? `箱 ${avail}` : `残 ${avail}`);
       return `<button class="tap-item-btn ${avail <= 0 ? 'soldout' : ''}" ${avail <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','manual'); MerchApp.closeModal('manualSaleModal')">
         <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
         <span class="tap-item-meta tnum"><span>${formatYen(price)}</span><span>${rem}</span></span>
@@ -2076,6 +2080,8 @@
     renderTopbar();
     renderSubtotal();
     renderPosTab();
+    const manualModal = document.getElementById('manualSaleModal');
+    if (manualModal && manualModal.classList.contains('active')) renderManualSaleVariants();
     if (currentTab === 'stock') renderStockTab();
     if (currentTab === 'sales') renderSalesTab();
     if (currentTab === 'setup') renderSetupTab(false);
@@ -2097,6 +2103,7 @@
 
   global.addEventListener('pagehide', () => {
     stopCamera(true);
+    store.releaseDeviceHoldsSync(deviceId);
     store.releaseDeviceHolds(deviceId);
   });
 
