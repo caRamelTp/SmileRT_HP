@@ -9,11 +9,23 @@
   const {
     MerchStore, Feedback, BUILTIN_QR_TEMPLATES, QR_STYLE_TEMPLATES,
     MERCH_STAFF_KEY, MERCH_SESSION_KEY, MERCH_AUTH_KEY, ADMIN_AUTH_KEY,
-    MERCH_AUTH_PASS, MERCH_AUTH_DURATION,
-    formatYen, formatDateTime, formatTimeShort, todayStr, escHtml, generateQrSvg
+    MERCH_AUTH_PASS, MERCH_AUTH_DURATION, MERCH_DEVICE_KEY,
+    genId, formatYen, formatDateTime, formatTimeShort, todayStr, escHtml, generateQrSvg
   } = M;
 
   const store = new MerchStore();
+
+  // タブ／端末固有ID（同一ブラウザの2タブでも別レジ端末として厳密に区別）
+  function getOrCreateDeviceId() {
+    let id = '';
+    try { id = sessionStorage.getItem(MERCH_DEVICE_KEY) || ''; } catch (_) { /* ignore */ }
+    if (!id) {
+      id = genId('dev');
+      try { sessionStorage.setItem(MERCH_DEVICE_KEY, id); } catch (_) { /* ignore */ }
+    }
+    return id;
+  }
+  const deviceId = getOrCreateDeviceId();
 
   // --- App State ---
   let currentTab = 'pos';
@@ -134,6 +146,8 @@
     });
 
     await store.init();
+    // 誤リロード等で前回の自端末が掴んだままの残留仮確保を自動解放
+    await store.releaseDeviceHolds(deviceId);
     const defaultSession = await store.ensureDefaultSession();
     if (!currentSessionId || !store.getSessionById(currentSessionId)) {
       currentSessionId = defaultSession.id;
@@ -297,10 +311,12 @@
           if (!qr) invalidReason = 'QR不明';
           else if (qr.status === 'sold') invalidReason = '別レジ販売済';
           else if (qr.status === 'void') invalidReason = '無効QR';
+          else if (store.isActiveHold(qr) && qr.heldByDevice && qr.heldByDevice !== deviceId) invalidReason = '他レジ会計中';
         }
         if (!invalidReason) {
           const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
-          if (variantSeen[key] > avail) {
+          const otherHeld = store.getOtherHeldCount(prod.id, variant.id, deviceId);
+          if (variantSeen[key] > Math.max(0, avail - otherHeld)) {
             invalidReason = prod.type === 'random' ? '箱在庫不足' : '在庫不足';
           }
         }
@@ -445,21 +461,39 @@
     updateChangeCalc();
   }
 
-  function removeCartItem(index) {
+  async function removeCartItem(index) {
     if (index < 0 || index >= cartItems.length) return;
     const removed = cartItems.splice(index, 1)[0];
+    if (removed && removed.qrCode && removed.qrKind === 'unique') {
+      await store.releaseQrHold(removed.qrCode, deviceId);
+    }
     renderSubtotal();
     renderPosTab();
     if (removed) showToast(`${removed.productName} / ${removed.variantName} をカートから外しました`, 'info');
   }
 
-  function resetSubtotal() {
+  async function resetSubtotal() {
+    const heldCodes = cartItems.filter(it => it.qrCode && it.qrKind === 'unique').map(it => it.qrCode);
     cartItems = [];
     const input = document.getElementById('receivedCashInput');
     if (input) input.value = '';
+    for (const c of heldCodes) {
+      await store.releaseQrHold(c, deviceId);
+    }
+    await store.releaseDeviceHolds(deviceId);
     renderSubtotal();
     renderPosTab();
     showToast('カートをクリアしました', 'info');
+  }
+
+  async function forceReleaseHold(code) {
+    const ok = await store.releaseQrHold(code, null, true);
+    if (ok) {
+      showToast(`QR(${code})の仮確保を解除しました`, 'success');
+      setScanBanner('inspect', '仮確保を解除しました', `ID: ${code} は再びスキャン可能になりました`, { pulse: true, badge: '解除完了' });
+    } else {
+      showToast('解除対象の仮確保が見つかりませんでした', 'info');
+    }
   }
 
   async function confirmCheckout() {
@@ -475,7 +509,8 @@
         items: cartItems,
         receivedCash: rawCash,
         sessionId: currentSessionId,
-        staffName: currentStaffName
+        staffName: currentStaffName,
+        deviceId
       });
 
       if (res.ok) {
@@ -497,6 +532,7 @@
           insufficient_cash: `不足 ${formatYen(res.shortage || 0)}`,
           out_of_stock: '在庫不足（会計中止）',
           already_sold: '別レジ販売済（会計中止）',
+          held_by_other: '別レジ会計中（会計中止）',
           archived: '販売停止中（会計中止）'
         };
         const title = reasonTitles[res.reason] || '会計できません';
@@ -761,18 +797,29 @@
           flashViewport('flash-inspect');
           const pName = info.product ? info.product.name : '不明な商品';
           const vName = info.variant ? info.variant.name : '不明な種類';
-          const stShort = { available: '未販売', sold: '販売済', void: '無効化済' }[info.qr.status] || info.qr.status;
-          const stMap = { available: '未販売', sold: `販売済（${info.qr.soldBy || ''} ${formatTimeShort(info.qr.soldAt)}）`, void: '無効化済' };
+          const activeHeld = store.isActiveHold(info.qr);
+          const stShort = info.qr.status === 'sold' ? '販売済' : (info.qr.status === 'void' ? '無効化済' : (activeHeld ? `会計中(${info.qr.heldByStaff || '他レジ'})` : '未販売'));
+          const stDetail = info.qr.status === 'sold'
+            ? `販売済（${info.qr.soldBy || ''} ${formatTimeShort(info.qr.soldAt)}）`
+            : (info.qr.status === 'void'
+              ? '無効化済'
+              : (activeHeld ? `他レジ会計中（${info.qr.heldByStaff || '不明'} ${formatTimeShort(info.qr.heldAt)}）` : '未販売'));
           const remainText = info.product && info.variant
             ? (info.product.type === 'random' ? ` ／ 箱残り ${info.variant.boxStock}・控え ${info.variant.reserveStock}` : ` ／ 在庫 ${info.variant.stock}`)
             : '';
           showScanHud('inspect', `中身確認 · ${stShort}`, vName, `${pName}${remainText}`, 1200);
-          setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stMap[info.qr.status] || info.qr.status}${remainText}`, { pulse: true, countUp: true, badge: '中身確認' });
+          setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stDetail}${remainText}`, { pulse: true, countUp: true, badge: '中身確認' });
+          if (activeHeld) {
+            const subEl = document.getElementById('scanResultSub');
+            if (subEl) {
+              subEl.innerHTML += ` <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:0.1rem 0.45rem;color:var(--m-err)" data-code="${escHtml(code)}" onclick="MerchApp.forceReleaseHold(this.dataset.code)">仮確保を強制解除</button>`;
+            }
+          }
         }
         return;
       }
 
-      const res = store.validateQrForCart(code, cartItems);
+      const res = await store.holdQrForCart(code, cartItems, { deviceId, staffName: currentStaffName });
 
       if (res.ok) {
         cartItems.push(res.item);
@@ -789,6 +836,7 @@
         flashViewport('flash-err');
         const reasonMap = {
           already_sold: { badge: '二重スキャン防止', main: 'すでに販売済' },
+          held_by_other: { badge: '別端末で読取済', main: '別レジで会計中' },
           in_cart: { badge: '重複スキャン', main: 'すでにカート内' },
           out_of_stock: { badge: '在庫不足（追加不可）', main: res.product && res.product.type === 'random' ? '箱在庫不足' : '在庫切れ' },
           archived: { badge: '販売停止中', main: 'アーカイブ中の商品' },
@@ -799,6 +847,8 @@
         let hudSub = res.code || '';
         if (res.reason === 'already_sold' && res.variant) {
           hudSub = `${res.variant.name}（${res.soldBy || ''}${res.soldAt ? ' ' + formatTimeShort(res.soldAt) : ''}）`;
+        } else if (res.reason === 'held_by_other' && res.variant) {
+          hudSub = `${res.variant.name}（${res.heldByStaff || '他レジ'} が読取中）`;
         } else if (res.reason === 'in_cart' && res.variant) {
           hudSub = `${res.variant.name}（${res.code}）`;
         } else if (res.reason === 'out_of_stock' && res.variant) {
@@ -824,7 +874,7 @@
     lastTapKey = tapKey;
     lastTapAt = now;
 
-    const res = store.validateDirectForCart({ productId, variantId, method }, cartItems);
+    const res = store.validateDirectForCart({ productId, variantId, method }, cartItems, deviceId);
     if (res.ok) {
       cartItems.push(res.item);
       Feedback.success();
@@ -959,10 +1009,12 @@
         const sumSold = vars.reduce((a, v) => a + (v.soldCount || 0), 0);
         const zeroCount = vars.filter(v => (v.boxStock || 0) <= 0).length;
 
+        const qrCounts = store.getQrCountsByVariant(prod.id);
         const cards = vars.map(v => {
           const box = Number(v.boxStock) || 0;
           const res = Number(v.reserveStock) || 0;
           const sold = Number(v.soldCount) || 0;
+          const heldCnt = (qrCounts[v.id] && qrCounts[v.id].held) || 0;
           let cardCls = '';
           let boxCls = 'box-ok';
           let badge = '';
@@ -976,10 +1028,11 @@
             cardCls = 'status-low'; boxCls = 'box-low';
             badge = `<span class="m-tag warn">残少</span>`;
           }
+          const heldBadge = heldCnt > 0 ? `<span class="m-tag accent">会計中 ${heldCnt}</span>` : '';
           return `<div class="variant-stock-card ${cardCls}">
             <div class="vsc-head">
               <div class="vsc-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></div>
-              ${badge}
+              <div class="flex items-center gap-xs">${heldBadge}${badge}</div>
             </div>
             <div class="vsc-nums tnum">
               <div class="vsc-num-box ${boxCls}"><div class="k">箱の中</div><div class="n">${box}</div></div>
@@ -2008,7 +2061,8 @@
       const price = store.getVariantPrice(prod, v);
       const rawAvail = prod.type === 'random' ? (Number(v.boxStock) || 0) : (Number(v.stock) || 0);
       const inCart = getInCartCount(prod.id, v.id);
-      const avail = rawAvail - inCart;
+      const otherHeld = store.getOtherHeldCount(prod.id, v.id, deviceId);
+      const avail = rawAvail - inCart - otherHeld;
       const rem = avail <= 0 ? '在庫0（不可）' : (prod.type === 'random' ? `箱 ${avail}` : `残 ${avail}`);
       return `<button class="tap-item-btn ${avail <= 0 ? 'soldout' : ''}" ${avail <= 0 ? 'disabled' : ''} onclick="MerchApp.tapSell('${escHtml(prod.id)}','${escHtml(v.id)}','manual'); MerchApp.closeModal('manualSaleModal')">
         <span class="tap-item-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></span>
@@ -2041,11 +2095,15 @@
     }
   });
 
-  global.addEventListener('pagehide', () => stopCamera(true));
+  global.addEventListener('pagehide', () => {
+    stopCamera(true);
+    store.releaseDeviceHolds(deviceId);
+  });
 
   // Public API
   global.MerchApp = {
     store,
+    deviceId,
     checkAuth,
     switchTab,
     selectSession,
@@ -2057,6 +2115,7 @@
     addCash,
     clearCashInput,
     removeCartItem,
+    forceReleaseHold,
     confirmCheckout,
     resetSubtotal,
     setScanMode,

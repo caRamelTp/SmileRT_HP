@@ -21,6 +21,8 @@
   const ADMIN_AUTH_KEY = 'smilert_admin_auth'; // admin.html とパスコード・認証共有
   const MERCH_AUTH_PASS = '2525';
   const MERCH_AUTH_DURATION = 16 * 60 * 60 * 1000; // 物販当日中（16時間）維持
+  const MERCH_DEVICE_KEY = 'smilert_merch_device_id';
+  const QR_HOLD_TTL_MS = 5 * 60 * 1000; // 仮確保の自動有効期限（5分）
 
   // 目視判別しやすい英数字（0,O,1,I,l を除外）
   const QR_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -751,15 +753,38 @@
 
     getQrCountsByVariant(productId) {
       const counts = {};
+      const now = Date.now();
       Object.values(this._state.qrCodes || {}).forEach(q => {
         if (q.productId !== productId) return;
-        if (!counts[q.variantId]) counts[q.variantId] = { total: 0, available: 0, sold: 0, void: 0 };
+        if (!counts[q.variantId]) counts[q.variantId] = { total: 0, available: 0, held: 0, sold: 0, void: 0 };
         counts[q.variantId].total++;
-        if (q.status === 'available') counts[q.variantId].available++;
-        else if (q.status === 'sold') counts[q.variantId].sold++;
-        else counts[q.variantId].void++;
+        if (q.status === 'sold') counts[q.variantId].sold++;
+        else if (q.status === 'void') counts[q.variantId].void++;
+        else if (q.status === 'held' && (Number(q.holdExpiresAt) || 0) > now) {
+          counts[q.variantId].held++;
+          counts[q.variantId].available++; // 未販売の有効QR総数としてカウント
+        } else {
+          counts[q.variantId].available++;
+        }
       });
       return counts;
+    }
+
+    isActiveHold(qrRec, now = Date.now()) {
+      return Boolean(qrRec && qrRec.status === 'held' && (Number(qrRec.holdExpiresAt) || 0) > now);
+    }
+
+    getOtherHeldCount(productId, variantId, myDeviceId) {
+      const now = Date.now();
+      let cnt = 0;
+      Object.values(this._state.qrCodes || {}).forEach(q => {
+        if (q.productId !== productId || q.variantId !== variantId) return;
+        if (q.kind !== 'unique') return;
+        if (this.isActiveHold(q, now) && q.heldByDevice && q.heldByDevice !== myDeviceId) {
+          cnt++;
+        }
+      });
+      return cnt;
     }
 
     // --- Sessions (開催回) ---
@@ -1220,19 +1245,27 @@
       updates[`qrBatches/${batchId}/voided`] = true;
       (batch.codes || []).forEach(item => {
         const rec = this._state.qrCodes[item.code];
-        if (rec && rec.status === 'available' && rec.kind === 'unique') {
+        if (rec && (rec.status === 'available' || rec.status === 'held') && rec.kind === 'unique') {
           updates[`qrCodes/${item.code}/status`] = 'void';
+          updates[`qrCodes/${item.code}/heldByDevice`] = null;
+          updates[`qrCodes/${item.code}/heldByStaff`] = null;
+          updates[`qrCodes/${item.code}/heldAt`] = null;
+          updates[`qrCodes/${item.code}/holdExpiresAt`] = null;
         }
       });
       await this._updateMulti(updates);
     }
 
-    // --- Cart Validation & Atomic Checkout (お預かり不足ブロック・全件ロールバック付き) ---
-    validateQrForCart(rawText, existingCartItems = []) {
+    // --- Cart Hold (複数端末での同一QR同時読込ブロック) & Atomic Checkout ---
+    async holdQrForCart(rawText, existingCartItems = [], { deviceId, staffName } = {}) {
       const code = normalizeQrCode(rawText);
       if (!code) return { ok: false, reason: 'empty', message: 'QRコードが空です' };
 
-      const qrRec = this._state.qrCodes[code];
+      let qrRec = this._state.qrCodes[code];
+      if (!qrRec && this.useFirebase) {
+        const snap = await this._ref(`qrCodes/${code}`).once('value');
+        qrRec = snap.val();
+      }
       if (!qrRec) {
         return { ok: false, reason: 'not_found', code, message: `未登録のQRコードです（${code}）` };
       }
@@ -1271,16 +1304,254 @@
         };
       }
 
-      const inCartSameVariant = existingCartItems.filter(it => it.productId === prod.id && it.variantId === variant.id).length;
+      const devId = deviceId || 'dev_local';
+      const staff = (staffName || 'スタッフ').trim();
+      const inMyCartSame = existingCartItems.filter(it => it.productId === prod.id && it.variantId === variant.id).length;
+      const otherHeld = this.getOtherHeldCount(prod.id, variant.id, devId);
       const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
-      if (avail - inCartSameVariant <= 0) {
+
+      // ユニークQRは Firebase / Local トランザクションで即座に仮確保（held）し、他端末の重複読込を完全に防ぐ
+      if (qrRec.kind === 'unique') {
+        // 先に他端末仮確保チェック（箱在庫不足より先に「他レジで読取中」を明確に返すため）
+        const nowCheck = Date.now();
+        if (this.isActiveHold(qrRec, nowCheck) && qrRec.heldByDevice && qrRec.heldByDevice !== devId) {
+          return {
+            ok: false,
+            reason: 'held_by_other',
+            code,
+            product: prod,
+            variant,
+            heldByStaff: qrRec.heldByStaff,
+            heldAt: qrRec.heldAt,
+            message: `別の端末で読み取り済みです（${qrRec.heldByStaff || '他レジ'} が会計中）`
+          };
+        }
+
+        if (avail - inMyCartSame - otherHeld <= 0) {
+          return {
+            ok: false,
+            reason: 'out_of_stock',
+            code,
+            product: prod,
+            variant,
+            remain: 0,
+            message: prod.type === 'random'
+              ? `箱在庫が不足しています（箱在庫 ${avail}枚 / 自カート ${inMyCartSame}枚${otherHeld > 0 ? ` / 他レジ会計中 ${otherHeld}枚` : ''}）`
+              : `在庫が不足しています（在庫 ${avail} / カート ${inMyCartSame}）`
+          };
+        }
+
+        const now = Date.now();
+        let conflict = null;
+        const tx = await this._transact(`qrCodes/${code}`, (cur) => {
+          if (!cur) return undefined;
+          if (cur.status === 'sold' || cur.status === 'void') {
+            conflict = cur;
+            return undefined;
+          }
+          const activeOther = cur.status === 'held' && (Number(cur.holdExpiresAt) || 0) > now && cur.heldByDevice && cur.heldByDevice !== devId;
+          if (activeOther) {
+            conflict = cur;
+            return undefined;
+          }
+          return {
+            ...cur,
+            status: 'held',
+            heldByDevice: devId,
+            heldByStaff: staff,
+            heldAt: now,
+            holdExpiresAt: now + QR_HOLD_TTL_MS
+          };
+        });
+
+        if (!tx.committed) {
+          const info = conflict || this._state.qrCodes[code] || qrRec;
+          if (info.status === 'sold') {
+            return {
+              ok: false,
+              reason: 'already_sold',
+              code,
+              product: prod,
+              variant,
+              soldAt: info.soldAt,
+              soldBy: info.soldBy,
+              message: `すでに販売済みです（${info.soldBy || '不明'} / ${formatTimeShort(info.soldAt)}）`
+            };
+          }
+          if (info.status === 'void') {
+            return { ok: false, reason: 'void', code, product: prod, variant, message: `無効化されたQRコードです（${code}）` };
+          }
+          if (info.status === 'held') {
+            return {
+              ok: false,
+              reason: 'held_by_other',
+              code,
+              product: prod,
+              variant,
+              heldByStaff: info.heldByStaff,
+              heldAt: info.heldAt,
+              message: `別の端末で読み取り済みです（${info.heldByStaff || '他レジ'} が会計中）`
+            };
+          }
+          return { ok: false, reason: 'conflict', code, message: '読み取りが競合しました。もう一度お試しください' };
+        }
+
+        // Firebase切断時（ブラウザ強制終了・電池切れ等）にサーバー側で自動解放する保険
+        if (this.useFirebase) {
+          try {
+            const ref = this._ref(`qrCodes/${code}`);
+            if (typeof ref.onDisconnect === 'function') {
+              ref.onDisconnect().update({
+                status: 'available',
+                heldByDevice: null,
+                heldByStaff: null,
+                heldAt: null,
+                holdExpiresAt: null
+              });
+            }
+          } catch (_) { /* ignore in mock */ }
+        }
+      } else {
+        // 固定QR（通常グッズ用）は複数端末共用なので在庫のみ検証
+        if (avail - inMyCartSame - otherHeld <= 0) {
+          return {
+            ok: false,
+            reason: 'out_of_stock',
+            code,
+            product: prod,
+            variant,
+            remain: 0,
+            message: `在庫が不足しています（在庫 ${avail} / カート ${inMyCartSame}）`
+          };
+        }
+      }
+
+      return {
+        ok: true,
+        item: {
+          cartItemId: genId('ci'),
+          productId: prod.id,
+          variantId: variant.id,
+          productName: prod.name,
+          productType: prod.type,
+          variantName: variant.name,
+          variantColor: variant.color || '#7cb9cc',
+          price: this.getVariantPrice(prod, variant),
+          qrCode: code,
+          qrKind: qrRec.kind,
+          method: 'qr'
+        },
+        product: prod,
+        variant,
+        remainAfterCart: Math.max(0, avail - inMyCartSame - otherHeld - 1)
+      };
+    }
+
+    async releaseQrHold(code, deviceId, force = false) {
+      const clean = normalizeQrCode(code);
+      if (!clean) return false;
+      if (this.useFirebase) {
+        try {
+          const ref = this._ref(`qrCodes/${clean}`);
+          if (typeof ref.onDisconnect === 'function') ref.onDisconnect().cancel();
+        } catch (_) { /* ignore */ }
+      }
+      const tx = await this._transact(`qrCodes/${clean}`, (cur) => {
+        if (!cur || cur.status !== 'held') return undefined;
+        if (!force && deviceId && cur.heldByDevice && cur.heldByDevice !== deviceId) return undefined;
+        return {
+          ...cur,
+          status: 'available',
+          heldByDevice: null,
+          heldByStaff: null,
+          heldAt: null,
+          holdExpiresAt: null
+        };
+      });
+      return tx.committed;
+    }
+
+    async releaseDeviceHolds(deviceId, excludeCodes = []) {
+      if (!deviceId) return 0;
+      const excl = new Set(excludeCodes);
+      const targets = Object.values(this._state.qrCodes || [])
+        .filter(q => q.status === 'held' && q.heldByDevice === deviceId && !excl.has(q.code))
+        .map(q => q.code);
+      let released = 0;
+      for (const code of targets) {
+        const ok = await this.releaseQrHold(code, deviceId, false);
+        if (ok) released++;
+      }
+      return released;
+    }
+
+    // 同期版バリデーション（互換維持）
+    validateQrForCart(rawText, existingCartItems = [], deviceId = '') {
+      const code = normalizeQrCode(rawText);
+      if (!code) return { ok: false, reason: 'empty', message: 'QRコードが空です' };
+
+      const qrRec = this._state.qrCodes[code];
+      if (!qrRec) {
+        return { ok: false, reason: 'not_found', code, message: `未登録のQRコードです（${code}）` };
+      }
+
+      const prod = this._state.products[qrRec.productId];
+      const variant = prod && prod.variants && prod.variants[qrRec.variantId];
+      if (!prod || !variant) {
+        return { ok: false, reason: 'product_missing', code, message: '対象の商品または種類が削除されています' };
+      }
+      if (prod.archived) {
+        return { ok: false, reason: 'archived', code, product: prod, variant, message: `アーカイブ中の商品は販売できません（${prod.name}）` };
+      }
+      if (qrRec.status === 'void') {
+        return { ok: false, reason: 'void', code, product: prod, variant, message: `無効化されたQRコードです（${code}）` };
+      }
+      if (qrRec.kind === 'unique' && qrRec.status === 'sold') {
+        return {
+          ok: false,
+          reason: 'already_sold',
+          code,
+          product: prod,
+          variant,
+          soldAt: qrRec.soldAt,
+          soldBy: qrRec.soldBy,
+          message: `すでに販売済みです（${qrRec.soldBy || '不明'} / ${formatTimeShort(qrRec.soldAt)}）`
+        };
+      }
+      if (qrRec.kind === 'unique' && this.isActiveHold(qrRec) && qrRec.heldByDevice && qrRec.heldByDevice !== deviceId) {
+        return {
+          ok: false,
+          reason: 'held_by_other',
+          code,
+          product: prod,
+          variant,
+          heldByStaff: qrRec.heldByStaff,
+          heldAt: qrRec.heldAt,
+          message: `別の端末で読み取り済みです（${qrRec.heldByStaff || '他レジ'} が会計中）`
+        };
+      }
+      if (qrRec.kind === 'unique' && existingCartItems.some(it => it.qrCode === code)) {
+        return {
+          ok: false,
+          reason: 'in_cart',
+          code,
+          product: prod,
+          variant,
+          message: `このQRコードはすでに今回のお会計に入っています（${code}）`
+        };
+      }
+
+      const inCartSameVariant = existingCartItems.filter(it => it.productId === prod.id && it.variantId === variant.id).length;
+      const otherHeld = this.getOtherHeldCount(prod.id, variant.id, deviceId);
+      const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
+      if (avail - inCartSameVariant - otherHeld <= 0) {
         return {
           ok: false,
           reason: 'out_of_stock',
           code,
           product: prod,
           variant,
-          remain: Math.max(0, avail - inCartSameVariant),
+          remain: Math.max(0, avail - inCartSameVariant - otherHeld),
           message: prod.type === 'random'
             ? `箱在庫が不足しています（箱在庫 ${avail}枚 / カート内 ${inCartSameVariant}枚）`
             : `在庫が不足しています（在庫 ${avail} / カート内 ${inCartSameVariant}）`
@@ -1304,11 +1575,11 @@
         },
         product: prod,
         variant,
-        remainAfterCart: avail - inCartSameVariant - 1
+        remainAfterCart: Math.max(0, avail - inCartSameVariant - otherHeld - 1)
       };
     }
 
-    validateDirectForCart({ productId, variantId, method = 'tap' }, existingCartItems = []) {
+    validateDirectForCart({ productId, variantId, method = 'tap' }, existingCartItems = [], deviceId = '') {
       const prod = this._state.products[productId];
       const variant = prod && prod.variants && prod.variants[variantId];
       if (!prod || !variant) {
@@ -1318,8 +1589,9 @@
         return { ok: false, reason: 'archived', product: prod, variant, message: 'アーカイブ中の商品は販売できません' };
       }
       const inCartSameVariant = existingCartItems.filter(it => it.productId === prod.id && it.variantId === variant.id).length;
+      const otherHeld = this.getOtherHeldCount(prod.id, variant.id, deviceId);
       const avail = prod.type === 'random' ? (Number(variant.boxStock) || 0) : (Number(variant.stock) || 0);
-      if (avail - inCartSameVariant <= 0) {
+      if (avail - inCartSameVariant - otherHeld <= 0) {
         return {
           ok: false,
           reason: 'out_of_stock',
@@ -1327,7 +1599,7 @@
           variant,
           remain: 0,
           message: prod.type === 'random'
-            ? `箱在庫が不足しています（箱在庫 ${avail}枚 / カート内 ${inCartSameVariant}枚）`
+            ? `箱在庫が不足しています（箱在庫 ${avail}枚 / カート内 ${inCartSameVariant}枚${otherHeld > 0 ? ` / 他レジ会計中 ${otherHeld}枚` : ''}）`
             : `在庫が不足しています（在庫 ${avail} / カート内 ${inCartSameVariant}）`
         };
       }
@@ -1348,11 +1620,11 @@
         },
         product: prod,
         variant,
-        remainAfterCart: avail - inCartSameVariant - 1
+        remainAfterCart: Math.max(0, avail - inCartSameVariant - otherHeld - 1)
       };
     }
 
-    async checkoutCart({ items, receivedCash, sessionId, staffName }) {
+    async checkoutCart({ items, receivedCash, sessionId, staffName, deviceId = '' }) {
       if (!Array.isArray(items) || items.length === 0) {
         return { ok: false, reason: 'empty_cart', message: 'お会計する商品がカートに入っていません' };
       }
@@ -1417,7 +1689,7 @@
       const receiptId = genId('rcpt');
       const now = Date.now();
       const staff = (staffName || 'スタッフ未設定').trim();
-      const committedSteps = []; // { saleId, item, qrCommitted, stockCommitted }
+      const committedSteps = []; // { saleId, item, qrCommitted, wasHeldBySelf, prevHold, stockCommitted }
 
       const rollbackAll = async () => {
         for (const step of committedSteps.reverse()) {
@@ -1436,9 +1708,27 @@
           if (step.qrCommitted && step.item.qrCode && step.item.qrKind === 'unique') {
             await this._transact(`qrCodes/${step.item.qrCode}`, (cur) => {
               if (!cur || cur.saleId !== step.saleId) return undefined;
+              if (step.wasHeldBySelf && deviceId) {
+                return {
+                  ...cur,
+                  status: 'held',
+                  heldByDevice: deviceId,
+                  heldByStaff: staff,
+                  heldAt: step.prevHold ? step.prevHold.heldAt : now,
+                  holdExpiresAt: now + QR_HOLD_TTL_MS,
+                  soldAt: null,
+                  saleId: null,
+                  soldBy: null,
+                  sessionId: null
+                };
+              }
               return {
                 ...cur,
                 status: 'available',
+                heldByDevice: null,
+                heldByStaff: null,
+                heldAt: null,
+                holdExpiresAt: null,
                 soldAt: null,
                 saleId: null,
                 soldBy: null,
@@ -1452,19 +1742,28 @@
       const builtSales = [];
       for (const it of normalizedItems) {
         const saleId = genId('sale');
-        const step = { saleId, item: it, qrCommitted: false, stockCommitted: false };
+        const step = { saleId, item: it, qrCommitted: false, wasHeldBySelf: false, prevHold: null, stockCommitted: false };
 
         if (it.qrCode && it.qrKind === 'unique') {
           let conflictInfo = null;
           const qrTx = await this._transact(`qrCodes/${it.qrCode}`, (cur) => {
             if (!cur) return undefined;
-            if (cur.status !== 'available') {
+            const heldByOther = cur.status === 'held' && (Number(cur.holdExpiresAt) || 0) > now && cur.heldByDevice && cur.heldByDevice !== deviceId;
+            if (cur.status === 'sold' || cur.status === 'void' || heldByOther) {
               conflictInfo = cur;
               return undefined;
+            }
+            if (cur.status === 'held' && deviceId && cur.heldByDevice === deviceId) {
+              step.wasHeldBySelf = true;
+              step.prevHold = { heldAt: cur.heldAt };
             }
             return {
               ...cur,
               status: 'sold',
+              heldByDevice: null,
+              heldByStaff: null,
+              heldAt: null,
+              holdExpiresAt: null,
               soldAt: now,
               saleId,
               soldBy: staff,
@@ -1474,10 +1773,12 @@
           if (!qrTx.committed) {
             await rollbackAll();
             const info = conflictInfo || this._state.qrCodes[it.qrCode] || {};
-            const reason = info.status === 'sold' ? 'already_sold' : (info.status === 'void' ? 'void' : 'conflict');
+            const reason = info.status === 'sold' ? 'already_sold' : (info.status === 'held' ? 'held_by_other' : (info.status === 'void' ? 'void' : 'conflict'));
             const msg = reason === 'already_sold'
               ? `「${it.variant.name}」は別レジで販売済みになりました（${info.soldBy || '不明'}）`
-              : (reason === 'void' ? `無効化されたQRが含まれています（${it.qrCode}）` : 'QR状態の確定に失敗しました');
+              : (reason === 'held_by_other'
+                ? `「${it.variant.name}」は別レジで会計中です（${info.heldByStaff || '他レジ'}）`
+                : (reason === 'void' ? `無効化されたQRが含まれています（${it.qrCode}）` : 'QR状態の確定に失敗しました'));
             return { ok: false, reason, failedItem: it, message: msg };
           }
           step.qrCommitted = true;
@@ -1537,7 +1838,17 @@
         });
       }
 
-      // 全アイテムの確保に成功したら売上履歴を一括書き込み
+      // 全アイテムの確保に成功したら onDisconnect 解放予約をキャンセルし、売上履歴を一括書き込み
+      if (this.useFirebase) {
+        for (const step of committedSteps) {
+          if (step.qrCommitted && step.item.qrCode) {
+            try {
+              const ref = this._ref(`qrCodes/${step.item.qrCode}`);
+              if (typeof ref.onDisconnect === 'function') ref.onDisconnect().cancel();
+            } catch (_) { /* ignore */ }
+          }
+        }
+      }
       const saleUpdates = {};
       for (const s of builtSales) {
         saleUpdates[`sales/${s.id}`] = s;
@@ -1858,6 +2169,10 @@
           return {
             ...cur,
             status: 'available',
+            heldByDevice: null,
+            heldByStaff: null,
+            heldAt: null,
+            holdExpiresAt: null,
             soldAt: null,
             saleId: null,
             soldBy: null,
@@ -2067,6 +2382,8 @@
     ADMIN_AUTH_KEY,
     MERCH_AUTH_PASS,
     MERCH_AUTH_DURATION,
+    MERCH_DEVICE_KEY,
+    QR_HOLD_TTL_MS,
     genId,
     formatYen,
     formatDateTime,
