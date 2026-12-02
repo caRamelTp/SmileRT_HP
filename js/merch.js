@@ -1,0 +1,1481 @@
+/* ============================================================
+   SmileRT LIVE 物販・在庫管理 — Data & Sync Layer (merch.js)
+   ============================================================
+   完全独立データ層（Firebase Realtime Database: merch/）
+   - ランダム商品（箱投入・控え在庫・個別ユニークQR）対応
+   - 通常グッズ（サイズ/バリエーション・タップ販売・固定QR）対応
+   - 複数端末リアルタイム同期＆トランザクション排他制御
+   - 開催回（セッション）・スタッフ／レジ別集計
+   - QRテンプレート・印刷バッチ管理・テプラ用CSV出力
+   ============================================================ */
+
+(function (global) {
+  'use strict';
+
+  const MERCH_LOCAL_KEY = 'smilert_merch_v1';
+  const MERCH_STAFF_KEY = 'smilert_merch_staff';
+  const MERCH_SESSION_KEY = 'smilert_merch_session';
+  const MERCH_SOUND_KEY = 'smilert_merch_sound';
+  const MERCH_AUTH_KEY = 'smilert_merch_auth';
+  const ADMIN_AUTH_KEY = 'smilert_admin_auth'; // admin.html とパスコード・認証共有
+  const MERCH_AUTH_PASS = '2525';
+  const MERCH_AUTH_DURATION = 16 * 60 * 60 * 1000; // 物販当日中（16時間）維持
+
+  // 目視判別しやすい英数字（0,O,1,I,l を除外）
+  const QR_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+  // 見分けやすいデフォルトカラーパレット（15色）
+  const DEFAULT_COLORS = [
+    '#e06c75', '#e5a055', '#d4a853', '#5fad8e', '#4ecdc4',
+    '#5c9ce6', '#7c83e6', '#a47ce6', '#d67cb8', '#e07a9c',
+    '#6fb3b8', '#8fbc6b', '#c9886a', '#7c9eb2', '#9e8fb2'
+  ];
+
+  // 組み込みQR用紙テンプレート
+  const BUILTIN_QR_TEMPLATES = [
+    {
+      id: 'aone_65',
+      name: 'エーワン 65面（A4・おすすめ）',
+      category: 'a4',
+      desc: '38.1×21.2mm / 5列×13行（品番 72265 / 73265 等）',
+      pageWidth: 210,
+      pageHeight: 297,
+      cols: 5,
+      rows: 13,
+      labelWidth: 38.1,
+      labelHeight: 21.2,
+      marginTop: 10.7,
+      marginLeft: 4.75,
+      gapX: 2.54,
+      gapY: 0,
+      qrSize: 16,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    },
+    {
+      id: 'aone_44',
+      name: 'エーワン 44面（A4・ゆったり）',
+      category: 'a4',
+      desc: '48.3×25.4mm / 4列×11行（品番 72244 / 73244 等）',
+      pageWidth: 210,
+      pageHeight: 297,
+      cols: 4,
+      rows: 11,
+      labelWidth: 48.3,
+      labelHeight: 25.4,
+      marginTop: 8.8,
+      marginLeft: 8.4,
+      gapX: 0,
+      gapY: 0,
+      qrSize: 20,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    },
+    {
+      id: 'aone_95',
+      name: 'エーワン 95面（A4・極小）',
+      category: 'a4',
+      desc: '35×12mm / 5列×19行（品番 72295 / 73295 等）',
+      pageWidth: 210,
+      pageHeight: 297,
+      cols: 5,
+      rows: 19,
+      labelWidth: 35,
+      labelHeight: 12,
+      marginTop: 16.5,
+      marginLeft: 10.5,
+      gapX: 3.5,
+      gapY: 2,
+      qrSize: 10,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    },
+    {
+      id: 'aone_24',
+      name: 'エーワン 24面（A4・大きめ）',
+      category: 'a4',
+      desc: '66×33.9mm / 3列×8行（品番 72224 / 73224 等）',
+      pageWidth: 210,
+      pageHeight: 297,
+      cols: 3,
+      rows: 8,
+      labelWidth: 66,
+      labelHeight: 33.9,
+      marginTop: 12.9,
+      marginLeft: 6,
+      gapX: 0,
+      gapY: 0,
+      qrSize: 26,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    },
+    {
+      id: 'aone_circle_20',
+      name: 'エーワン 丸型20mm（70面相当）',
+      category: 'a4',
+      desc: '直径20mm / 7列×10行（品番 26105 等目安・微調整可）',
+      pageWidth: 210,
+      pageHeight: 297,
+      cols: 7,
+      rows: 10,
+      labelWidth: 20,
+      labelHeight: 20,
+      marginTop: 18,
+      marginLeft: 15,
+      gapX: 6.5,
+      gapY: 6.5,
+      qrSize: 13,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: true
+    },
+    {
+      id: 'grid_48',
+      name: 'A4フリーカット用（30×30mm / 48面）',
+      category: 'a4',
+      desc: 'ノーカットシール用紙をハサミ・カッターで切る用',
+      pageWidth: 210,
+      pageHeight: 297,
+      cols: 6,
+      rows: 8,
+      labelWidth: 30,
+      labelHeight: 30,
+      marginTop: 18,
+      marginLeft: 12,
+      gapX: 1.2,
+      gapY: 1.2,
+      qrSize: 22,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    },
+    {
+      id: 'tepra_18',
+      name: 'テプラ 18mm幅（1列・流し込みCSV対応）',
+      category: 'tepra',
+      desc: 'テープ幅18mm / 1枚長24mm（CSV出力でSPC10 / TEPRA LINK 2対応）',
+      pageWidth: 24,
+      pageHeight: 18,
+      cols: 1,
+      rows: 1,
+      labelWidth: 24,
+      labelHeight: 18,
+      marginTop: 0,
+      marginLeft: 0,
+      gapX: 0,
+      gapY: 0,
+      qrSize: 14,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    },
+    {
+      id: 'tepra_24',
+      name: 'テプラ 24mm幅（1列・流し込みCSV対応）',
+      category: 'tepra',
+      desc: 'テープ幅24mm / 1枚長28mm（CSV出力でSPC10 / TEPRA LINK 2対応）',
+      pageWidth: 28,
+      pageHeight: 24,
+      cols: 1,
+      rows: 1,
+      labelWidth: 28,
+      labelHeight: 24,
+      marginTop: 0,
+      marginLeft: 0,
+      gapX: 0,
+      gapY: 0,
+      qrSize: 18,
+      offsetX: 0,
+      offsetY: 0,
+      isCircle: false
+    }
+  ];
+
+  // シール見た目（デザイン）テンプレート
+  const QR_STYLE_TEMPLATES = [
+    {
+      id: 'qr_only',
+      name: 'シンプルQRのみ',
+      desc: 'QRコードだけ（最小サイズ・最も目立たない）'
+    },
+    {
+      id: 'qr_id',
+      name: 'QR ＋ 英数字ID',
+      desc: '破損・擦れ時に目視で確認できる短いランダムID付き'
+    },
+    {
+      id: 'qr_brand',
+      name: '公式シール風（QR＋テキスト）',
+      desc: 'SmileRT 等の任意テキスト入りで検品シール風に'
+    }
+  ];
+
+  // --- Utilities ---
+  function genId(prefix) {
+    const t = Date.now().toString(36);
+    const r = Math.random().toString(36).slice(2, 8);
+    return (prefix ? prefix + '_' : '') + t + r;
+  }
+
+  function genRandomChars(len) {
+    let out = '';
+    const arr = (typeof crypto !== 'undefined' && crypto.getRandomValues)
+      ? crypto.getRandomValues(new Uint32Array(len))
+      : null;
+    for (let i = 0; i < len; i++) {
+      const idx = arr ? (arr[i] % QR_ALPHABET.length) : Math.floor(Math.random() * QR_ALPHABET.length);
+      out += QR_ALPHABET[idx];
+    }
+    return out;
+  }
+
+  function genUniqueQrCode(prefix, existingMap) {
+    for (let tries = 0; tries < 200; tries++) {
+      const code = prefix + genRandomChars(6);
+      if (!existingMap || !existingMap[code]) return code;
+    }
+    return prefix + genRandomChars(8);
+  }
+
+  function formatYen(amount) {
+    const n = Number(amount) || 0;
+    return '¥' + n.toLocaleString('ja-JP');
+  }
+
+  function formatDateTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const h = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const s = String(d.getSeconds()).padStart(2, '0');
+    return `${y}/${m}/${day} ${h}:${min}:${s}`;
+  }
+
+  function formatTimeShort(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  }
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function escHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function csvCell(val) {
+    const s = String(val == null ? '' : val);
+    if (/[",\r\n]/.test(s)) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const bom = '\uFEFF';
+    const lines = [headers.map(csvCell).join(',')];
+    for (const r of rows) {
+      lines.push(r.map(csvCell).join(','));
+    }
+    const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 200);
+  }
+
+  function createEmptyState() {
+    return {
+      products: {},
+      qrCodes: {},
+      qrBatches: {},
+      sessions: {},
+      sales: {},
+      stockLogs: {},
+      settings: {
+        staffPresets: ['レジA', 'レジB'],
+        customQrTemplates: {}
+      }
+    };
+  }
+
+  function normalizeState(raw) {
+    const base = createEmptyState();
+    if (!raw || typeof raw !== 'object') return base;
+    base.products = raw.products && typeof raw.products === 'object' ? raw.products : {};
+    base.qrCodes = raw.qrCodes && typeof raw.qrCodes === 'object' ? raw.qrCodes : {};
+    base.qrBatches = raw.qrBatches && typeof raw.qrBatches === 'object' ? raw.qrBatches : {};
+    base.sessions = raw.sessions && typeof raw.sessions === 'object' ? raw.sessions : {};
+    base.sales = raw.sales && typeof raw.sales === 'object' ? raw.sales : {};
+    base.stockLogs = raw.stockLogs && typeof raw.stockLogs === 'object' ? raw.stockLogs : {};
+    if (raw.settings && typeof raw.settings === 'object') {
+      base.settings.staffPresets = Array.isArray(raw.settings.staffPresets)
+        ? raw.settings.staffPresets
+        : (raw.settings.staffPresets ? Object.values(raw.settings.staffPresets) : ['レジA', 'レジB']);
+      base.settings.customQrTemplates = raw.settings.customQrTemplates && typeof raw.settings.customQrTemplates === 'object'
+        ? raw.settings.customQrTemplates
+        : {};
+    }
+    // 各商品の variants を安全化
+    Object.values(base.products).forEach(p => {
+      if (!p.variants || typeof p.variants !== 'object') p.variants = {};
+      if (p.lowStockThreshold == null) p.lowStockThreshold = 2;
+      if (p.price == null) p.price = 0;
+      Object.values(p.variants).forEach(v => {
+        v.totalStock = Number(v.totalStock) || 0;
+        v.soldCount = Number(v.soldCount) || 0;
+        if (p.type === 'random') {
+          v.reserveStock = Number(v.reserveStock) || 0;
+          v.boxStock = Number(v.boxStock) || 0;
+        } else {
+          v.stock = Number(v.stock) || 0;
+        }
+      });
+    });
+    return base;
+  }
+
+  // --- MerchStore: Firebase Realtime Database + Local Fallback ---
+  class MerchStore {
+    constructor(options = {}) {
+      const params = new URLSearchParams(global.location ? global.location.search : '');
+      this.localOnly = options.localOnly !== undefined
+        ? Boolean(options.localOnly)
+        : Boolean(params.get('local') === '1' || global.MERCH_LOCAL_ONLY);
+      this._db = options.firebaseDB || (typeof firebaseDB !== 'undefined' ? firebaseDB : global.firebaseDB) || null;
+      this.useFirebase = !this.localOnly && Boolean(this._db);
+      this.dbRootPath = options.dbRootPath || 'merch';
+      this._state = createEmptyState();
+      this._listeners = [];
+      this._connListeners = [];
+      this._connected = !this.useFirebase; // localOnly 時は常にOK扱い
+      this._ready = false;
+      this._storageKey = options.storageKey || MERCH_LOCAL_KEY;
+    }
+
+    init() {
+      return new Promise((resolve) => {
+        this._loadLocal();
+
+        if (this.useFirebase) {
+          let resolved = false;
+          const connRef = this._db.ref('.info/connected');
+          connRef.on('value', (snap) => {
+            this._connected = Boolean(snap.val());
+            this._emitConn();
+          });
+
+          const rootRef = this._db.ref(this.dbRootPath);
+          rootRef.on('value', (snap) => {
+            const val = snap.val();
+            this._state = normalizeState(val);
+            this._saveLocal();
+            this._ready = true;
+            this._emit();
+            if (!resolved) {
+              resolved = true;
+              resolve();
+            }
+          }, (err) => {
+            console.error('Merch Firebase error:', err);
+            this.useFirebase = false;
+            this._connected = false;
+            this._ready = true;
+            this._emitConn();
+            this._emit();
+            if (!resolved) {
+              resolved = true;
+              resolve();
+            }
+          });
+
+          // ネットワーク遅延時のタイムアウト保険（ローカルキャッシュで即起動）
+          setTimeout(() => {
+            if (!resolved) {
+              this._ready = true;
+              this._emit();
+              resolved = true;
+              resolve();
+            }
+          }, 3500);
+        } else {
+          this._ready = true;
+          this._emit();
+          // 他タブ同期（ローカルテスト・オフライン用: storage + BroadcastChannel併用）
+          if (typeof global.addEventListener === 'function') {
+            global.addEventListener('storage', (e) => {
+              if (e.key === this._storageKey && e.newValue) {
+                try {
+                  this._state = normalizeState(JSON.parse(e.newValue));
+                  this._emit();
+                } catch (_) { /* ignore */ }
+              }
+            });
+          }
+          if (typeof global.BroadcastChannel === 'function') {
+            try {
+              this._bc = new global.BroadcastChannel(this._storageKey + '_sync');
+              this._bc.onmessage = () => {
+                this._loadLocal();
+                this._emit();
+              };
+            } catch (_) { /* ignore */ }
+          }
+          resolve();
+        }
+      });
+    }
+
+    onChange(fn) {
+      this._listeners.push(fn);
+    }
+
+    onConnectionChange(fn) {
+      this._connListeners.push(fn);
+      fn(this._connected, this.useFirebase);
+    }
+
+    _emit() {
+      this._listeners.forEach(fn => {
+        try { fn(this._state); } catch (e) { console.error(e); }
+      });
+    }
+
+    _emitConn() {
+      this._connListeners.forEach(fn => {
+        try { fn(this._connected, this.useFirebase); } catch (e) { console.error(e); }
+      });
+    }
+
+    _loadLocal() {
+      try {
+        const raw = localStorage.getItem(this._storageKey);
+        if (raw) this._state = normalizeState(JSON.parse(raw));
+      } catch (_) {
+        this._state = createEmptyState();
+      }
+    }
+
+    _saveLocal() {
+      try {
+        localStorage.setItem(this._storageKey, JSON.stringify(this._state));
+        if (this._bc) {
+          try { this._bc.postMessage({ ts: Date.now() }); } catch (_) { /* ignore */ }
+        }
+      } catch (_) { /* quota ignore */ }
+    }
+
+    async _withLocalLock(fn) {
+      if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+        return navigator.locks.request(this._storageKey + '_lock', fn);
+      }
+      return fn();
+    }
+
+    getState() {
+      return this._state;
+    }
+
+    _ref(subPath) {
+      return this._db.ref(this.dbRootPath + (subPath ? '/' + subPath : ''));
+    }
+
+    // パス指定でローカルステートを読み書きするヘルパー
+    _getLocalPath(subPath) {
+      if (!subPath) return this._state;
+      const parts = subPath.split('/').filter(Boolean);
+      let cur = this._state;
+      for (const p of parts) {
+        if (cur == null || typeof cur !== 'object') return undefined;
+        cur = cur[p];
+      }
+      return cur;
+    }
+
+    _setLocalPath(subPath, val) {
+      const parts = subPath.split('/').filter(Boolean);
+      if (parts.length === 0) {
+        this._state = normalizeState(val);
+        this._saveLocal();
+        this._emit();
+        return;
+      }
+      let cur = this._state;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+        cur = cur[parts[i]];
+      }
+      const last = parts[parts.length - 1];
+      if (val === null || val === undefined) {
+        delete cur[last];
+      } else {
+        cur[last] = val;
+      }
+      this._saveLocal();
+      this._emit();
+    }
+
+    async _write(subPath, val) {
+      if (this.useFirebase) {
+        await this._ref(subPath).set(val);
+      } else {
+        await this._withLocalLock(async () => {
+          this._loadLocal();
+          this._setLocalPath(subPath, val);
+        });
+      }
+    }
+
+    async _updateMulti(updates) {
+      if (this.useFirebase) {
+        await this._ref('').update(updates);
+      } else {
+        await this._withLocalLock(async () => {
+          this._loadLocal();
+          for (const [k, v] of Object.entries(updates)) {
+            const parts = k.split('/').filter(Boolean);
+            let cur = this._state;
+            for (let i = 0; i < parts.length - 1; i++) {
+              if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+              cur = cur[parts[i]];
+            }
+            const last = parts[parts.length - 1];
+            if (v === null || v === undefined) delete cur[last];
+            else cur[last] = v;
+          }
+          this._saveLocal();
+          this._emit();
+        });
+      }
+    }
+
+    async _transact(subPath, updateFn) {
+      if (this.useFirebase) {
+        // キャッシュ未到達時の初回 null アボートを防ぐため、ローカルに値が無ければ事前フェッチ
+        if (this._getLocalPath(subPath) === undefined) {
+          await this._ref(subPath).once('value');
+        }
+        let sawNullFirst = false;
+        let res = await this._ref(subPath).transaction((cur) => {
+          if (cur === null) sawNullFirst = true;
+          return updateFn(cur);
+        });
+        // サーバーに実データがあるのにキャッシュ未到達で null アボートした場合の安全リトライ
+        if (!res.committed && sawNullFirst) {
+          const freshSnap = await this._ref(subPath).once('value');
+          if (freshSnap.val() !== null) {
+            res = await this._ref(subPath).transaction(updateFn);
+          }
+        }
+        return { committed: res.committed, value: res.snapshot ? res.snapshot.val() : null };
+      } else {
+        return this._withLocalLock(async () => {
+          this._loadLocal();
+          const curRaw = this._getLocalPath(subPath);
+          const cur = curRaw === undefined ? null : JSON.parse(JSON.stringify(curRaw));
+          const next = updateFn(cur);
+          if (next === undefined) {
+            return { committed: false, value: cur };
+          }
+          this._setLocalPath(subPath, next);
+          return { committed: true, value: next };
+        });
+      }
+    }
+
+    // --- Queries ---
+    getProducts(includeArchived = false) {
+      return Object.values(this._state.products || {})
+        .filter(p => includeArchived || !p.archived)
+        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || (a.createdAt || 0) - (b.createdAt || 0));
+    }
+
+    getVariants(product) {
+      if (!product || !product.variants) return [];
+      return Object.values(product.variants)
+        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    }
+
+    getVariantPrice(product, variant) {
+      if (variant && variant.priceOverride != null && variant.priceOverride !== '' && !isNaN(Number(variant.priceOverride))) {
+        return Number(variant.priceOverride);
+      }
+      return Number(product ? product.price : 0) || 0;
+    }
+
+    getSessions() {
+      return Object.values(this._state.sessions || {})
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    getSales(filter = {}) {
+      let list = Object.values(this._state.sales || {});
+      if (!filter.includeCancelled) list = list.filter(s => !s.cancelled);
+      if (filter.sessionId && filter.sessionId !== 'all') {
+        list = list.filter(s => s.sessionId === filter.sessionId);
+      }
+      if (filter.staffName && filter.staffName !== 'all') {
+        list = list.filter(s => s.staffName === filter.staffName);
+      }
+      if (filter.productId && filter.productId !== 'all') {
+        list = list.filter(s => s.productId === filter.productId);
+      }
+      return list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    }
+
+    getStockLogs(limit = 50) {
+      return Object.values(this._state.stockLogs || {})
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        .slice(0, limit);
+    }
+
+    getBatches(productId) {
+      return Object.values(this._state.qrBatches || {})
+        .filter(b => !productId || b.productId === productId)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    getAllQrTemplates() {
+      const custom = Object.values((this._state.settings && this._state.settings.customQrTemplates) || {})
+        .map(t => ({ ...t, isCustom: true }));
+      return [...BUILTIN_QR_TEMPLATES, ...custom];
+    }
+
+    getQrCountsByVariant(productId) {
+      const counts = {};
+      Object.values(this._state.qrCodes || {}).forEach(q => {
+        if (q.productId !== productId) return;
+        if (!counts[q.variantId]) counts[q.variantId] = { total: 0, available: 0, sold: 0, void: 0 };
+        counts[q.variantId].total++;
+        if (q.status === 'available') counts[q.variantId].available++;
+        else if (q.status === 'sold') counts[q.variantId].sold++;
+        else counts[q.variantId].void++;
+      });
+      return counts;
+    }
+
+    // --- Sessions (開催回) ---
+    async ensureDefaultSession() {
+      const sessions = this.getSessions();
+      if (sessions.length > 0) return sessions[0];
+      return this.createSession(`${todayStr()} LIVE`, todayStr());
+    }
+
+    async createSession(name, date) {
+      const id = genId('sess');
+      const session = {
+        id,
+        name: (name || `${todayStr()} LIVE`).trim(),
+        date: date || todayStr(),
+        linkedEventId: null, // 将来の admin.html イベント連携用予約
+        createdAt: Date.now()
+      };
+      await this._write(`sessions/${id}`, session);
+      return session;
+    }
+
+    async updateSession(id, patch) {
+      const cur = this._state.sessions[id];
+      if (!cur) return;
+      await this._write(`sessions/${id}`, { ...cur, ...patch });
+    }
+
+    async deleteSession(id) {
+      const hasSales = Object.values(this._state.sales || {}).some(s => s.sessionId === id && !s.cancelled);
+      if (hasSales) {
+        throw new Error('売上履歴がある開催回は削除できません');
+      }
+      await this._write(`sessions/${id}`, null);
+    }
+
+    // --- Staff Presets ---
+    async addStaffPreset(name) {
+      const clean = (name || '').trim();
+      if (!clean) return;
+      const cur = [...(this._state.settings.staffPresets || [])];
+      if (!cur.includes(clean)) {
+        cur.push(clean);
+        await this._write('settings/staffPresets', cur);
+      }
+    }
+
+    async removeStaffPreset(name) {
+      const cur = (this._state.settings.staffPresets || []).filter(s => s !== name);
+      await this._write('settings/staffPresets', cur);
+    }
+
+    // --- Custom QR Templates ---
+    async saveCustomQrTemplate(tpl) {
+      const id = tpl.id || genId('tpl');
+      const data = { ...tpl, id, isCustom: true, updatedAt: Date.now() };
+      await this._write(`settings/customQrTemplates/${id}`, data);
+      return data;
+    }
+
+    async deleteCustomQrTemplate(id) {
+      await this._write(`settings/customQrTemplates/${id}`, null);
+    }
+
+    // --- Products & Variants ---
+    async createProduct({ name, type = 'random', price = 300, lowStockThreshold = 2, variants = [] }) {
+      const id = genId('prod');
+      const existing = this.getProducts(true);
+      const varMap = {};
+      variants.forEach((v, idx) => {
+        const vid = v.id || genId('var');
+        const total = Math.max(0, Number(v.totalStock) || 0);
+        if (type === 'random') {
+          varMap[vid] = {
+            id: vid,
+            name: (v.name || `種類 ${String(idx + 1).padStart(2, '0')}`).trim(),
+            color: v.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length],
+            order: idx,
+            priceOverride: v.priceOverride != null && v.priceOverride !== '' ? Number(v.priceOverride) : null,
+            totalStock: total,
+            reserveStock: total,
+            boxStock: 0,
+            soldCount: 0
+          };
+        } else {
+          varMap[vid] = {
+            id: vid,
+            name: (v.name || '標準').trim(),
+            color: v.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length],
+            order: idx,
+            priceOverride: v.priceOverride != null && v.priceOverride !== '' ? Number(v.priceOverride) : null,
+            totalStock: total,
+            stock: total,
+            soldCount: 0
+          };
+        }
+      });
+
+      const product = {
+        id,
+        name: (name || '新規グッズ').trim(),
+        type,
+        price: Math.max(0, Number(price) || 0),
+        lowStockThreshold: Math.max(0, Number(lowStockThreshold) || 2),
+        archived: false,
+        order: existing.length,
+        createdAt: Date.now(),
+        variants: varMap
+      };
+      await this._write(`products/${id}`, product);
+      return product;
+    }
+
+    async createStickerPreset(price = 300, count = 15, eachStock = 100) {
+      const variants = [];
+      for (let i = 0; i < count; i++) {
+        variants.push({
+          name: `ステッカー ${String(i + 1).padStart(2, '0')}`,
+          color: DEFAULT_COLORS[i % DEFAULT_COLORS.length],
+          totalStock: eachStock
+        });
+      }
+      return this.createProduct({
+        name: 'ランダムステッカー',
+        type: 'random',
+        price,
+        lowStockThreshold: 2,
+        variants
+      });
+    }
+
+    async updateProductMeta(productId, patch) {
+      const updates = {};
+      if (patch.name !== undefined) updates[`products/${productId}/name`] = String(patch.name).trim();
+      if (patch.price !== undefined) updates[`products/${productId}/price`] = Math.max(0, Number(patch.price) || 0);
+      if (patch.lowStockThreshold !== undefined) updates[`products/${productId}/lowStockThreshold`] = Math.max(0, Number(patch.lowStockThreshold) || 0);
+      if (patch.archived !== undefined) updates[`products/${productId}/archived`] = Boolean(patch.archived);
+      await this._updateMulti(updates);
+    }
+
+    async addVariant(productId, { name, color, totalStock = 0, priceOverride = null }) {
+      const prod = this._state.products[productId];
+      if (!prod) throw new Error('商品が見つかりません');
+      const existing = this.getVariants(prod);
+      const vid = genId('var');
+      const total = Math.max(0, Number(totalStock) || 0);
+      const variant = prod.type === 'random'
+        ? {
+          id: vid,
+          name: (name || `種類 ${existing.length + 1}`).trim(),
+          color: color || DEFAULT_COLORS[existing.length % DEFAULT_COLORS.length],
+          order: existing.length,
+          priceOverride: priceOverride !== null && priceOverride !== '' ? Number(priceOverride) : null,
+          totalStock: total,
+          reserveStock: total,
+          boxStock: 0,
+          soldCount: 0
+        }
+        : {
+          id: vid,
+          name: (name || `種類 ${existing.length + 1}`).trim(),
+          color: color || DEFAULT_COLORS[existing.length % DEFAULT_COLORS.length],
+          order: existing.length,
+          priceOverride: priceOverride !== null && priceOverride !== '' ? Number(priceOverride) : null,
+          totalStock: total,
+          stock: total,
+          soldCount: 0
+        };
+      await this._write(`products/${productId}/variants/${vid}`, variant);
+      return variant;
+    }
+
+    async updateVariant(productId, variantId, patch) {
+      const prod = this._state.products[productId];
+      if (!prod) throw new Error('商品が見つかりません');
+      const res = await this._transact(`products/${productId}/variants/${variantId}`, (cur) => {
+        if (!cur) return undefined;
+        const next = { ...cur };
+        if (patch.name !== undefined) next.name = String(patch.name).trim();
+        if (patch.color !== undefined) next.color = patch.color;
+        if (patch.priceOverride !== undefined) {
+          next.priceOverride = (patch.priceOverride === '' || patch.priceOverride === null) ? null : Math.max(0, Number(patch.priceOverride) || 0);
+        }
+        if (patch.totalStock !== undefined) {
+          const newTotal = Math.max(0, Number(patch.totalStock) || 0);
+          const diff = newTotal - (Number(cur.totalStock) || 0);
+          next.totalStock = newTotal;
+          if (prod.type === 'random') {
+            next.reserveStock = (Number(cur.reserveStock) || 0) + diff;
+          } else {
+            next.stock = (Number(cur.stock) || 0) + diff;
+          }
+        }
+        return next;
+      });
+      return res.value;
+    }
+
+    async deleteVariant(productId, variantId) {
+      const prod = this._state.products[productId];
+      if (!prod) return;
+      const v = prod.variants && prod.variants[variantId];
+      if (v && (v.soldCount || 0) > 0) {
+        throw new Error('販売実績がある種類は削除できません（名前変更等で対応してください）');
+      }
+      await this._write(`products/${productId}/variants/${variantId}`, null);
+    }
+
+    async deleteProduct(productId) {
+      const prod = this._state.products[productId];
+      if (!prod) return;
+      const anySold = this.getVariants(prod).some(v => (v.soldCount || 0) > 0);
+      if (anySold) {
+        throw new Error('販売実績がある商品は削除できません。「アーカイブ（非表示）」をご利用ください');
+      }
+      const updates = {};
+      updates[`products/${productId}`] = null;
+      Object.values(this._state.qrCodes || {}).forEach(q => {
+        if (q.productId === productId) updates[`qrCodes/${q.code}`] = null;
+      });
+      Object.values(this._state.qrBatches || {}).forEach(b => {
+        if (b.productId === productId) updates[`qrBatches/${b.id}`] = null;
+      });
+      await this._updateMulti(updates);
+    }
+
+    // --- Stock Operations (箱への投入・回収・通常在庫調整) ---
+    async moveToBox(productId, variantId, qty, staffName, note) {
+      const amount = parseInt(qty, 10);
+      if (!amount || isNaN(amount)) return { moved: 0 };
+      let actualMoved = 0;
+      const res = await this._transact(`products/${productId}/variants/${variantId}`, (cur) => {
+        if (!cur) return undefined;
+        const reserve = Number(cur.reserveStock) || 0;
+        const box = Number(cur.boxStock) || 0;
+        if (amount > 0) {
+          // 控えから箱へ（控えが足りない場合は控えの残数まで）
+          const canMove = Math.max(0, Math.min(amount, reserve));
+          if (canMove === 0) {
+            actualMoved = 0;
+            return undefined;
+          }
+          actualMoved = canMove;
+          return { ...cur, reserveStock: reserve - canMove, boxStock: box + canMove };
+        } else {
+          // 箱から控えへ回収（マイナス方向）
+          const wantReturn = Math.abs(amount);
+          const canReturn = Math.max(0, Math.min(wantReturn, Math.max(0, box)));
+          if (canReturn === 0) {
+            actualMoved = 0;
+            return undefined;
+          }
+          actualMoved = -canReturn;
+          return { ...cur, reserveStock: reserve + canReturn, boxStock: box - canReturn };
+        }
+      });
+
+      if (res.committed && actualMoved !== 0) {
+        const prod = this._state.products[productId];
+        const v = prod && prod.variants[variantId];
+        await this._logStock({
+          productId,
+          productName: prod ? prod.name : '',
+          variantId,
+          variantName: v ? v.name : '',
+          action: actualMoved > 0 ? 'inject' : 'return',
+          qty: actualMoved,
+          staffName: staffName || '不明',
+          note: note || ''
+        });
+      }
+      return { moved: actualMoved, variant: res.value };
+    }
+
+    async bulkMoveToBox(productId, qtyEach, staffName, onlyZeroBox = false) {
+      const amount = parseInt(qtyEach, 10);
+      if (!amount || amount <= 0) return { totalMoved: 0, movedTypes: 0, partialTypes: 0, skippedTypes: 0 };
+      const prod = this._state.products[productId];
+      if (!prod || prod.type !== 'random') throw new Error('ランダム商品ではありません');
+      const variants = this.getVariants(prod);
+      let totalMoved = 0;
+      let movedTypes = 0;
+      let partialTypes = 0;
+      let skippedTypes = 0;
+
+      for (const v of variants) {
+        if (onlyZeroBox && (Number(v.boxStock) || 0) > 0) continue;
+        const r = await this.moveToBox(productId, v.id, amount, staffName, onlyZeroBox ? '0枚種類の一括補充' : '全種一括投入');
+        if (r.moved > 0) {
+          totalMoved += r.moved;
+          movedTypes++;
+          if (r.moved < amount) partialTypes++;
+        } else {
+          skippedTypes++;
+        }
+      }
+      return { totalMoved, movedTypes, partialTypes, skippedTypes };
+    }
+
+    async adjustNormalStock(productId, variantId, delta, staffName, note) {
+      const amount = parseInt(delta, 10);
+      if (!amount || isNaN(amount)) return null;
+      const res = await this._transact(`products/${productId}/variants/${variantId}`, (cur) => {
+        if (!cur) return undefined;
+        const nextStock = (Number(cur.stock) || 0) + amount;
+        const nextTotal = Math.max(0, (Number(cur.totalStock) || 0) + amount);
+        return { ...cur, stock: nextStock, totalStock: nextTotal };
+      });
+      if (res.committed) {
+        const prod = this._state.products[productId];
+        const v = prod && prod.variants[variantId];
+        await this._logStock({
+          productId,
+          productName: prod ? prod.name : '',
+          variantId,
+          variantName: v ? v.name : '',
+          action: 'adjust',
+          qty: amount,
+          staffName: staffName || '不明',
+          note: note || '在庫調整'
+        });
+      }
+      return res.value;
+    }
+
+    async _logStock(entry) {
+      const id = genId('log');
+      await this._write(`stockLogs/${id}`, { id, ...entry, timestamp: Date.now() });
+    }
+
+    // --- QR Code Generation & Batch Management ---
+    async generateQrBatch({ productId, countsByVariant, kind = 'unique', note = '' }) {
+      const prod = this._state.products[productId];
+      if (!prod) throw new Error('商品が見つかりません');
+      const existingQrs = { ...(this._state.qrCodes || {}) };
+      const batchId = genId('batch');
+      const codes = [];
+      const updates = {};
+
+      // 現在の種類別発行済み連番の最大値を把握
+      const maxSeq = {};
+      Object.values(existingQrs).forEach(q => {
+        if (q.productId === productId) {
+          maxSeq[q.variantId] = Math.max(maxSeq[q.variantId] || 0, Number(q.seq) || 0);
+        }
+      });
+
+      const variants = this.getVariants(prod);
+      const summary = {};
+      const prefix = kind === 'fixed' ? 'SF' : 'SR';
+
+      for (const v of variants) {
+        const cnt = Math.max(0, parseInt(countsByVariant[v.id], 10) || 0);
+        if (cnt <= 0) continue;
+        summary[v.id] = cnt;
+
+        if (kind === 'fixed') {
+          // 通常グッズ固定QR：すでに有効な固定QRがあれば再利用、なければ1つ新規発行
+          const existingFixed = Object.values(existingQrs).find(
+            q => q.productId === productId && q.variantId === v.id && q.kind === 'fixed' && q.status === 'available'
+          );
+          let fixedCode;
+          if (existingFixed) {
+            fixedCode = existingFixed.code;
+          } else {
+            fixedCode = genUniqueQrCode(prefix, existingQrs);
+            const rec = {
+              code: fixedCode,
+              kind: 'fixed',
+              productId,
+              variantId: v.id,
+              batchId,
+              seq: 1,
+              status: 'available',
+              createdAt: Date.now()
+            };
+            existingQrs[fixedCode] = rec;
+            updates[`qrCodes/${fixedCode}`] = rec;
+          }
+          // 印刷枚数分だけ batch.codes に並べる
+          for (let i = 0; i < cnt; i++) {
+            codes.push({ code: fixedCode, variantId: v.id, seq: i + 1 });
+          }
+        } else {
+          // ランダム商品用ユニークQR：1枚ずつ完全別コードを発行
+          for (let i = 0; i < cnt; i++) {
+            const code = genUniqueQrCode(prefix, existingQrs);
+            const seq = (maxSeq[v.id] || 0) + 1;
+            maxSeq[v.id] = seq;
+            const rec = {
+              code,
+              kind: 'unique',
+              productId,
+              variantId: v.id,
+              batchId,
+              seq,
+              status: 'available',
+              createdAt: Date.now()
+            };
+            existingQrs[code] = rec;
+            updates[`qrCodes/${code}`] = rec;
+            codes.push({ code, variantId: v.id, seq });
+          }
+        }
+      }
+
+      if (codes.length === 0) {
+        throw new Error('発行枚数を1枚以上指定してください');
+      }
+
+      const batch = {
+        id: batchId,
+        productId,
+        productName: prod.name,
+        kind,
+        note: note || '',
+        totalCount: codes.length,
+        summary,
+        codes,
+        voided: false,
+        createdAt: Date.now()
+      };
+      updates[`qrBatches/${batchId}`] = batch;
+      await this._updateMulti(updates);
+      return batch;
+    }
+
+    async voidBatch(batchId) {
+      const batch = this._state.qrBatches[batchId];
+      if (!batch) return;
+      const updates = {};
+      updates[`qrBatches/${batchId}/voided`] = true;
+      (batch.codes || []).forEach(item => {
+        const rec = this._state.qrCodes[item.code];
+        if (rec && rec.status === 'available' && rec.kind === 'unique') {
+          updates[`qrCodes/${item.code}/status`] = 'void';
+        }
+      });
+      await this._updateMulti(updates);
+    }
+
+    // --- Sales (QRスキャン販売 / 確認モード / タップ販売 / 取り消し) ---
+    lookupQr(rawText) {
+      const code = String(rawText || '').trim();
+      if (!code) return { found: false, code: '' };
+      const rec = this._state.qrCodes[code];
+      if (!rec) return { found: false, code };
+      const prod = this._state.products[rec.productId] || null;
+      const variant = (prod && prod.variants && prod.variants[rec.variantId]) || null;
+      return { found: true, code, qr: rec, product: prod, variant };
+    }
+
+    async sellByQr(rawText, { sessionId, staffName }) {
+      const code = String(rawText || '').trim();
+      if (!code) return { ok: false, reason: 'empty', message: 'QRコードが空です' };
+
+      // 事前に存在チェック（未登録なら即リターン）
+      let qrRec = this._state.qrCodes[code];
+      if (!qrRec && this.useFirebase) {
+        const snap = await this._ref(`qrCodes/${code}`).once('value');
+        qrRec = snap.val();
+      }
+      if (!qrRec) {
+        return { ok: false, reason: 'not_found', code, message: `未登録のQRコードです（${code}）` };
+      }
+
+      const prod = this._state.products[qrRec.productId];
+      const variant = prod && prod.variants && prod.variants[qrRec.variantId];
+      if (!prod || !variant) {
+        return { ok: false, reason: 'product_missing', code, message: '対象の商品または種類が削除されています' };
+      }
+
+      if (qrRec.status === 'void') {
+        return { ok: false, reason: 'void', code, product: prod, variant, message: `無効化されたQRコードです（${code}）` };
+      }
+
+      const price = this.getVariantPrice(prod, variant);
+      const saleId = genId('sale');
+      const now = Date.now();
+      const staff = (staffName || 'スタッフ未設定').trim();
+
+      if (qrRec.kind === 'unique') {
+        // トランザクションで厳格に排他制御（複数端末同時スキャン防止）
+        let conflictInfo = null;
+        const tx = await this._transact(`qrCodes/${code}`, (cur) => {
+          if (!cur) return undefined;
+          if (cur.status !== 'available') {
+            conflictInfo = cur;
+            return undefined; // アボート（二重販売ブロック）
+          }
+          return {
+            ...cur,
+            status: 'sold',
+            soldAt: now,
+            saleId,
+            soldBy: staff,
+            sessionId: sessionId || ''
+          };
+        });
+
+        if (!tx.committed) {
+          const info = conflictInfo || qrRec;
+          if (info.status === 'sold') {
+            return {
+              ok: false,
+              reason: 'already_sold',
+              code,
+              product: prod,
+              variant,
+              soldAt: info.soldAt,
+              soldBy: info.soldBy,
+              message: `すでに販売済みです！（${info.soldBy || '不明'} / ${formatTimeShort(info.soldAt)}）`
+            };
+          }
+          return { ok: false, reason: 'conflict', code, message: '読み取りが競合しました。もう一度お試しください' };
+        }
+      }
+
+      // 在庫カウントを原子的に更新
+      const vTx = await this._transact(`products/${prod.id}/variants/${variant.id}`, (cur) => {
+        if (!cur) return undefined;
+        const next = { ...cur, soldCount: (Number(cur.soldCount) || 0) + 1 };
+        if (prod.type === 'random') {
+          next.boxStock = (Number(cur.boxStock) || 0) - 1;
+        } else {
+          next.stock = (Number(cur.stock) || 0) - 1;
+        }
+        return next;
+      });
+
+      const sale = {
+        id: saleId,
+        sessionId: sessionId || '',
+        productId: prod.id,
+        productName: prod.name,
+        productType: prod.type,
+        variantId: variant.id,
+        variantName: variant.name,
+        variantColor: variant.color || '#7cb9cc',
+        price,
+        staffName: staff,
+        qrCode: code,
+        qrKind: qrRec.kind,
+        method: 'qr',
+        timestamp: now,
+        cancelled: false
+      };
+      await this._write(`sales/${saleId}`, sale);
+
+      const updatedVariant = vTx.value || variant;
+      const remain = prod.type === 'random' ? updatedVariant.boxStock : updatedVariant.stock;
+      return {
+        ok: true,
+        sale,
+        product: prod,
+        variant: updatedVariant,
+        remain,
+        warningNegative: remain < 0
+      };
+    }
+
+    async sellDirect({ productId, variantId, sessionId, staffName, method = 'tap' }) {
+      const prod = this._state.products[productId];
+      const variant = prod && prod.variants && prod.variants[variantId];
+      if (!prod || !variant) {
+        return { ok: false, reason: 'product_missing', message: '対象の商品が見つかりません' };
+      }
+
+      const price = this.getVariantPrice(prod, variant);
+      const saleId = genId('sale');
+      const now = Date.now();
+      const staff = (staffName || 'スタッフ未設定').trim();
+
+      const vTx = await this._transact(`products/${prod.id}/variants/${variant.id}`, (cur) => {
+        if (!cur) return undefined;
+        const next = { ...cur, soldCount: (Number(cur.soldCount) || 0) + 1 };
+        if (prod.type === 'random') {
+          next.boxStock = (Number(cur.boxStock) || 0) - 1;
+        } else {
+          next.stock = (Number(cur.stock) || 0) - 1;
+        }
+        return next;
+      });
+
+      if (!vTx.committed) {
+        return { ok: false, reason: 'tx_failed', message: '在庫の更新に失敗しました' };
+      }
+
+      const sale = {
+        id: saleId,
+        sessionId: sessionId || '',
+        productId: prod.id,
+        productName: prod.name,
+        productType: prod.type,
+        variantId: variant.id,
+        variantName: variant.name,
+        variantColor: variant.color || '#7cb9cc',
+        price,
+        staffName: staff,
+        qrCode: null,
+        qrKind: null,
+        method,
+        timestamp: now,
+        cancelled: false
+      };
+      await this._write(`sales/${saleId}`, sale);
+
+      const updatedVariant = vTx.value || variant;
+      const remain = prod.type === 'random' ? updatedVariant.boxStock : updatedVariant.stock;
+      return {
+        ok: true,
+        sale,
+        product: prod,
+        variant: updatedVariant,
+        remain,
+        warningNegative: remain < 0
+      };
+    }
+
+    async cancelSale(saleId, cancelledBy) {
+      const staff = (cancelledBy || 'スタッフ').trim();
+      let saleData = null;
+
+      // トランザクションで二重取り消し防止
+      const tx = await this._transact(`sales/${saleId}`, (cur) => {
+        if (!cur || cur.cancelled) return undefined;
+        saleData = cur;
+        return {
+          ...cur,
+          cancelled: true,
+          cancelledAt: Date.now(),
+          cancelledBy: staff
+        };
+      });
+
+      if (!tx.committed || !saleData) {
+        return { ok: false, message: 'すでに取り消し済みか、履歴が見つかりません' };
+      }
+
+      // 在庫を戻す
+      await this._transact(`products/${saleData.productId}/variants/${saleData.variantId}`, (cur) => {
+        if (!cur) return undefined;
+        const next = { ...cur, soldCount: Math.max(0, (Number(cur.soldCount) || 0) - 1) };
+        if (saleData.productType === 'random') {
+          next.boxStock = (Number(cur.boxStock) || 0) + 1;
+        } else {
+          next.stock = (Number(cur.stock) || 0) + 1;
+        }
+        return next;
+      });
+
+      // ユニークQRなら再び販売可能（available）に戻す
+      if (saleData.qrCode && saleData.qrKind === 'unique') {
+        await this._transact(`qrCodes/${saleData.qrCode}`, (cur) => {
+          if (!cur) return undefined;
+          if (cur.saleId !== saleId && cur.status !== 'sold') return undefined;
+          return {
+            ...cur,
+            status: 'available',
+            soldAt: null,
+            saleId: null,
+            soldBy: null,
+            sessionId: null
+          };
+        });
+      }
+
+      return { ok: true, sale: saleData };
+    }
+
+    // --- Backup / Export ---
+    exportSalesCsv(filter = {}) {
+      const sales = this.getSales({ ...filter, includeCancelled: false });
+      const sessions = this._state.sessions || {};
+      const headers = ['販売日時', '開催回', '商品名', '種類・サイズ', '販売方法', 'QRコード', '金額(円)', 'レジ・スタッフ'];
+      const rows = sales.map(s => [
+        formatDateTime(s.timestamp),
+        (sessions[s.sessionId] && sessions[s.sessionId].name) || '未設定',
+        s.productName,
+        s.variantName,
+        s.method === 'qr' ? 'QRスキャン' : (s.method === 'tap' ? 'タップ販売' : '手動記録'),
+        s.qrCode || '',
+        s.price,
+        s.staffName
+      ]);
+      downloadCsv(`smilert_merch_sales_${todayStr()}.csv`, headers, rows);
+      return rows.length;
+    }
+
+    exportTepraCsv(batchId) {
+      const batch = this._state.qrBatches[batchId];
+      if (!batch) throw new Error('バッチが見つかりません');
+      const prod = this._state.products[batch.productId];
+      const headers = ['QRコード', '貼付用メモ(種類)', '連番', '商品名'];
+      const rows = (batch.codes || []).map(item => {
+        const v = prod && prod.variants && prod.variants[item.variantId];
+        return [
+          item.code,
+          v ? v.name : item.variantId,
+          item.seq,
+          prod ? prod.name : batch.productName
+        ];
+      });
+      downloadCsv(`smilert_qr_tepra_${batch.id}.csv`, headers, rows);
+      return rows.length;
+    }
+  }
+
+  // --- Audio & Haptic Feedback ---
+  const Feedback = {
+    _ctx: null,
+    enabled() {
+      return localStorage.getItem(MERCH_SOUND_KEY) !== 'off';
+    },
+    setEnabled(on) {
+      localStorage.setItem(MERCH_SOUND_KEY, on ? 'on' : 'off');
+    },
+    _ensureCtx() {
+      if (!this._ctx && (global.AudioContext || global.webkitAudioContext)) {
+        const AC = global.AudioContext || global.webkitAudioContext;
+        this._ctx = new AC();
+      }
+      if (this._ctx && this._ctx.state === 'suspended') {
+        this._ctx.resume().catch(() => {});
+      }
+      return this._ctx;
+    },
+    _tone(freq, durMs, type = 'sine', gainVal = 0.2, delayMs = 0) {
+      if (!this.enabled()) return;
+      try {
+        const ctx = this._ensureCtx();
+        if (!ctx) return;
+        const start = ctx.currentTime + delayMs / 1000;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(gainVal, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + durMs / 1000);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + durMs / 1000);
+      } catch (_) { /* ignore audio errors */ }
+    },
+    success() {
+      this._tone(1320, 90, 'sine', 0.22, 0);
+      this._tone(1760, 120, 'sine', 0.2, 70);
+      if (navigator.vibrate) navigator.vibrate(55);
+    },
+    inspect() {
+      this._tone(880, 110, 'triangle', 0.18, 0);
+      if (navigator.vibrate) navigator.vibrate(35);
+    },
+    error() {
+      this._tone(240, 140, 'square', 0.16, 0);
+      this._tone(190, 180, 'square', 0.16, 150);
+      if (navigator.vibrate) navigator.vibrate([80, 50, 80]);
+    }
+  };
+
+  // --- QR SVG Generator Wrapper (qrcode-generator) ---
+  function generateQrSvg(text, ecc = 'M') {
+    if (typeof global.qrcode !== 'function') {
+      return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#eee"/><text x="50" y="55" font-size="10" text-anchor="middle">QR Error</text></svg>`;
+    }
+    const qr = global.qrcode(0, ecc);
+    qr.addData(String(text));
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 2; // 印刷読み取り精度を上げるクワイエットゾーン
+    const total = count + quiet * 2;
+    let paths = '';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) {
+          paths += `M${c + quiet},${r + quiet}h1v1h-1z`;
+        }
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${paths}" fill="#000000"/></svg>`;
+  }
+
+  // Export
+  global.SmileRTMerch = {
+    MerchStore,
+    Feedback,
+    BUILTIN_QR_TEMPLATES,
+    QR_STYLE_TEMPLATES,
+    DEFAULT_COLORS,
+    MERCH_STAFF_KEY,
+    MERCH_SESSION_KEY,
+    MERCH_AUTH_KEY,
+    ADMIN_AUTH_KEY,
+    MERCH_AUTH_PASS,
+    MERCH_AUTH_DURATION,
+    genId,
+    formatYen,
+    formatDateTime,
+    formatTimeShort,
+    todayStr,
+    escHtml,
+    downloadCsv,
+    generateQrSvg
+  };
+})(window);

@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>物販・在庫管理 — SmileRT LIVE Manager</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
+    <link rel="stylesheet" href="css/style.css">
+    <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+    <style>
+        /* === 認証オーバーレイ（admin.htmlと共通トーン） === */
+        .auth-overlay {
+            position: fixed; inset: 0; z-index: 9999;
+            background: rgba(255, 255, 255, 0.97);
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            display: flex; align-items: center; justify-content: center;
+            padding: var(--space-lg);
+        }
+        .auth-overlay.hidden { display: none; }
+        .auth-box {
+            background: #ffffff; border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl); padding: var(--space-2xl);
+            max-width: 380px; width: 100%; text-align: center; box-shadow: var(--shadow-lg);
+        }
+        .auth-box .auth-icon { font-size: 2.4rem; margin-bottom: var(--space-md); opacity: 0.7; }
+        .auth-box h2 { font-size: 1.3rem; margin-bottom: var(--space-xs); }
+        .auth-box .auth-desc { color: var(--text-muted); font-size: 0.85rem; margin-bottom: var(--space-lg); }
+        .auth-box .auth-input {
+            width: 100%; padding: 0.8rem 1rem; background: var(--bg-input);
+            border: 1px solid var(--border-color); border-radius: var(--radius-md);
+            color: var(--text-primary); font-size: 1.15rem; text-align: center;
+            letter-spacing: 0.3em; outline: none;
+        }
+        .auth-box .auth-input:focus { border-color: var(--accent-blue); box-shadow: 0 0 0 3px rgba(124,185,204,0.18); }
+        .auth-box .auth-input.error { border-color: var(--accent-red); animation: merchShake 0.4s ease; }
+        @keyframes merchShake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-6px)} 40%,80%{transform:translateX(6px)} }
+        .auth-error-msg { color: var(--accent-red); font-size: 0.82rem; margin-top: var(--space-sm); min-height: 1.2em; }
+        .auth-submit { margin-top: var(--space-md); width: 100%; }
+        .content-hidden { visibility: hidden; pointer-events: none; }
+        [data-theme="dark"] .auth-overlay { background: rgba(0, 0, 0, 0.94); }
+        [data-theme="dark"] .auth-box { background: var(--bg-secondary); }
+
+        /* === 物販トップバー（開催回・レジ・接続状態） === */
+        .merch-topbar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
+            padding: var(--space-md); margin-bottom: var(--space-md);
+            background: var(--bg-glass); border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+        }
+        .merch-topbar-group {
+            display: flex; align-items: center; gap: 6px; flex: 1 1 200px; min-width: 0;
+        }
+        .merch-topbar-group label {
+            font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;
+        }
+        .merch-topbar-group select {
+            flex: 1; min-width: 0; padding: 0.42rem 1.8rem 0.42rem 0.65rem; font-size: 0.86rem;
+        }
+        .merch-status-pills {
+            display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap;
+        }
+        .conn-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 0.3rem 0.7rem; border-radius: var(--radius-full);
+            font-size: 0.75rem; font-weight: 600;
+            background: var(--bg-glass-strong); border: 1px solid var(--border-color);
+        }
+        .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-yellow); }
+        .conn-dot.online { background: var(--accent-green); }
+        .conn-dot.offline { background: var(--accent-red); }
+        .conn-dot.local { background: var(--accent-blue); }
+
+        /* === タブバー === */
+        .merch-tabs {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+            background: var(--bg-glass-strong); padding: 5px;
+            border-radius: var(--radius-lg); border: 1px solid var(--border-color);
+            margin-bottom: var(--space-lg);
+        }
+        .merch-tab-btn {
+            border: none; background: transparent; color: var(--text-secondary);
+            padding: 0.65rem 0.4rem; border-radius: var(--radius-md);
+            font-family: var(--font-sans); font-size: 0.88rem; font-weight: 600;
+            cursor: pointer; transition: all var(--transition-fast);
+            display: flex; align-items: center; justify-content: center; gap: 5px;
+        }
+        .merch-tab-btn.active {
+            background: var(--bg-primary); color: var(--text-primary);
+            box-shadow: var(--shadow-sm);
+        }
+        [data-theme="dark"] .merch-tab-btn.active { background: var(--bg-secondary); }
+        .merch-panel { display: none; }
+        .merch-panel.active { display: block; }
+
+        /* === 今回のお会計（小計バー） === */
+        .subtotal-bar {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: var(--space-sm); padding: var(--space-md) var(--space-lg);
+            border-radius: var(--radius-lg); margin-bottom: var(--space-md);
+            background: linear-gradient(135deg, rgba(124,185,204,0.14), rgba(95,173,142,0.1));
+            border: 1px solid var(--border-accent);
+        }
+        .subtotal-main { display: flex; align-items: baseline; gap: var(--space-md); flex-wrap: wrap; }
+        .subtotal-label { font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); }
+        .subtotal-amount { font-size: 1.65rem; font-weight: 800; font-family: var(--font-mono); color: var(--text-primary); }
+        .subtotal-count { font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); }
+        .subtotal-calc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .subtotal-calc input { width: 105px; padding: 0.38rem 0.6rem; font-size: 0.85rem; }
+        .change-display {
+            font-size: 0.88rem; font-weight: 700; padding: 0.3rem 0.65rem;
+            border-radius: var(--radius-sm); background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+        }
+        .change-display.short { color: var(--accent-red); }
+        .change-display.ok { color: var(--accent-green); }
+
+        /* === レジ・スキャン画面 === */
+        .pos-grid {
+            display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+            gap: var(--space-lg); align-items: start;
+        }
+        .scan-mode-bar {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: var(--space-md);
+        }
+        .mode-btn {
+            padding: 0.65rem; border-radius: var(--radius-md); border: 2px solid var(--border-color);
+            background: var(--bg-glass); color: var(--text-secondary);
+            font-family: var(--font-sans); font-size: 0.88rem; font-weight: 700;
+            cursor: pointer; transition: all var(--transition-fast);
+        }
+        .mode-btn.active-sell {
+            border-color: var(--accent-green); background: rgba(95,173,142,0.16); color: var(--accent-green);
+        }
+        .mode-btn.active-inspect {
+            border-color: var(--accent-blue); background: rgba(124,185,204,0.18); color: #468ca0;
+        }
+        [data-theme="dark"] .mode-btn.active-inspect { color: var(--accent-blue); }
+
+        .scanner-viewport {
+            position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 310px;
+            background: #111; border-radius: var(--radius-md); overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+            border: 3px solid var(--border-color); transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .scanner-viewport.flash-ok { border-color: var(--accent-green); box-shadow: 0 0 0 4px rgba(95,173,142,0.35); }
+        .scanner-viewport.flash-inspect { border-color: var(--accent-blue); box-shadow: 0 0 0 4px rgba(124,185,204,0.4); }
+        .scanner-viewport.flash-err { border-color: var(--accent-red); box-shadow: 0 0 0 4px rgba(196,92,92,0.38); }
+        .scanner-viewport video { width: 100%; height: 100%; object-fit: cover; }
+        .scanner-reticle {
+            position: absolute; width: 58%; height: 58%; max-width: 210px; max-height: 210px;
+            border: 2px solid rgba(255,255,255,0.75); border-radius: 14px;
+            box-shadow: 0 0 0 999px rgba(0,0,0,0.32); pointer-events: none;
+        }
+        .scanner-placeholder {
+            color: #d1d5db; text-align: center; padding: var(--space-lg); font-size: 0.9rem;
+        }
+        .scanner-controls {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--space-sm);
+        }
+        .scan-manual-row {
+            display: flex; gap: 6px; margin-top: var(--space-md);
+        }
+        .scan-manual-row input { flex: 1; font-family: var(--font-mono); font-size: 0.9rem; }
+
+        .scan-result-banner {
+            margin-top: var(--space-md); padding: var(--space-md);
+            border-radius: var(--radius-md); border: 1px solid var(--border-color);
+            background: var(--bg-secondary); min-height: 70px;
+            display: flex; flex-direction: column; justify-content: center;
+        }
+        .scan-result-banner.ok { background: rgba(95,173,142,0.14); border-color: var(--accent-green); }
+        .scan-result-banner.warn { background: rgba(212,168,83,0.16); border-color: var(--accent-yellow); }
+        .scan-result-banner.err { background: rgba(196,92,92,0.15); border-color: var(--accent-red); }
+        .scan-result-banner.inspect { background: rgba(124,185,204,0.16); border-color: var(--accent-blue); }
+        .scan-result-title { font-weight: 800; font-size: 1.02rem; }
+        .scan-result-sub { font-size: 0.84rem; color: var(--text-secondary); margin-top: 2px; }
+
+        /* === 通常グッズ・ワンタップ販売ボタン === */
+        .tap-product-block { margin-bottom: var(--space-md); }
+        .tap-product-header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 6px; font-size: 0.88rem; font-weight: 700;
+        }
+        .tap-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px;
+        }
+        .tap-item-btn {
+            display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+            padding: 0.6rem 0.7rem; border-radius: var(--radius-md);
+            border: 1px solid var(--border-color); background: var(--bg-primary);
+            color: var(--text-primary); cursor: pointer; text-align: left;
+            transition: all var(--transition-fast); position: relative;
+            font-family: var(--font-sans);
+        }
+        .tap-item-btn:hover { border-color: var(--accent-blue); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+        .tap-item-btn:active { transform: scale(0.97); }
+        .tap-item-btn.soldout { border-color: rgba(196,92,92,0.45); background: rgba(196,92,92,0.06); }
+        .tap-item-btn.low { border-color: rgba(212,168,83,0.55); }
+        .tap-item-name { font-weight: 700; font-size: 0.86rem; display: flex; align-items: center; gap: 5px; width: 100%; }
+        .tap-item-meta { font-size: 0.76rem; color: var(--text-secondary); display: flex; justify-content: space-between; width: 100%; }
+        .color-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+
+        /* === 直近履歴 === */
+        .recent-list { display: flex; flex-direction: column; gap: 6px; }
+        .recent-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 0.5rem 0.7rem; border-radius: var(--radius-sm);
+            background: var(--bg-glass); border: 1px solid var(--border-color); font-size: 0.84rem;
+        }
+        .recent-row.cancelled { opacity: 0.5; text-decoration: line-through; }
+
+        /* === 在庫・箱管理 === */
+        .stock-summary-strip {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-sm);
+            margin-bottom: var(--space-md);
+        }
+        .mini-stat {
+            background: var(--bg-secondary); border: 1px solid var(--border-color);
+            border-radius: var(--radius-md); padding: 0.65rem 0.8rem; text-align: center;
+        }
+        .mini-stat .lbl { font-size: 0.72rem; color: var(--text-secondary); font-weight: 600; }
+        .mini-stat .val { font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono); margin-top: 2px; }
+
+        .bulk-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            padding: var(--space-sm) var(--space-md); border-radius: var(--radius-md);
+            background: var(--bg-secondary); border: 1px solid var(--border-color);
+            margin-bottom: var(--space-md);
+        }
+        .bulk-bar input[type="number"] { width: 72px; padding: 0.38rem 0.5rem; text-align: center; }
+
+        .variant-stock-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px;
+        }
+        .variant-stock-card {
+            background: var(--bg-primary); border: 1px solid var(--border-color);
+            border-left: 4px solid var(--accent-blue);
+            border-radius: var(--radius-md); padding: 0.7rem 0.85rem;
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        [data-theme="dark"] .variant-stock-card { background: var(--bg-secondary); }
+        .variant-stock-card.status-zero { border-color: rgba(196,92,92,0.55); background: rgba(196,92,92,0.06); }
+        .variant-stock-card.status-neg { border-color: var(--accent-orange); background: rgba(201,149,106,0.12); }
+        .variant-stock-card.status-low { border-color: rgba(212,168,83,0.65); background: rgba(212,168,83,0.07); }
+        .vsc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .vsc-name { font-weight: 700; font-size: 0.9rem; display: flex; align-items: center; gap: 6px; min-width: 0; }
+        .vsc-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; text-align: center; }
+        .vsc-num-box { background: var(--bg-glass); border-radius: var(--radius-sm); padding: 4px 2px; }
+        .vsc-num-box .k { font-size: 0.68rem; color: var(--text-muted); }
+        .vsc-num-box .n { font-size: 1.05rem; font-weight: 800; font-family: var(--font-mono); }
+        .vsc-num-box.box-zero .n { color: var(--accent-red); }
+        .vsc-num-box.box-neg .n { color: var(--accent-orange); }
+        .vsc-num-box.box-low .n { color: var(--accent-yellow); }
+        .vsc-num-box.box-ok .n { color: var(--accent-green); }
+        .vsc-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+        .vsc-actions .btn { flex: 1; padding: 0.3rem 0.45rem; font-size: 0.76rem; }
+
+        /* === 売上集計 === */
+        .kpi-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: var(--space-sm); margin-bottom: var(--space-lg);
+        }
+        .kpi-card {
+            background: var(--bg-glass); border: 1px solid var(--border-color);
+            border-radius: var(--radius-md); padding: var(--space-md);
+        }
+        .kpi-card .k { font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; }
+        .kpi-card .v { font-size: 1.55rem; font-weight: 800; font-family: var(--font-mono); margin-top: 4px; }
+        .bar-track { width: 100%; height: 8px; background: var(--bg-tertiary); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+        .bar-fill { height: 100%; border-radius: 99px; background: var(--accent-blue); }
+
+        /* === 商品設定・QR印刷 === */
+        .setting-split { display: grid; grid-template-columns: 1fr; gap: var(--space-lg); }
+        .qr-tpl-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;
+            margin-bottom: var(--space-md);
+        }
+        .qr-tpl-card {
+            border: 2px solid var(--border-color); border-radius: var(--radius-md);
+            padding: 0.65rem 0.8rem; cursor: pointer; background: var(--bg-primary);
+            transition: all var(--transition-fast); text-align: left;
+        }
+        [data-theme="dark"] .qr-tpl-card { background: var(--bg-secondary); }
+        .qr-tpl-card:hover { border-color: var(--accent-blue); }
+        .qr-tpl-card.selected { border-color: var(--accent-blue); background: rgba(124,185,204,0.12); }
+        .qr-tpl-card .t-name { font-weight: 700; font-size: 0.85rem; }
+        .qr-tpl-card .t-desc { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+
+        .qr-preview-box {
+            border: 1px dashed var(--border-color-hover); border-radius: var(--radius-md);
+            padding: var(--space-md); background: #f3f4f6; text-align: center; overflow-x: auto;
+        }
+        [data-theme="dark"] .qr-preview-box { background: #1f2428; }
+        .qr-sample-sticker {
+            display: inline-flex; align-items: center; justify-content: center; gap: 2mm;
+            background: #fff; color: #111; border: 1px dashed #9ca3af;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.12); overflow: hidden; padding: 1mm;
+        }
+        .qr-sample-sticker.is-circle { border-radius: 50%; flex-direction: column; gap: 0.5mm; }
+        .qr-sample-sticker svg { display: block; flex-shrink: 0; }
+        .qr-sample-text { font-family: var(--font-mono); line-height: 1.15; text-align: left; overflow: hidden; }
+
+        .variant-edit-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+        .variant-edit-table th, .variant-edit-table td {
+            padding: 6px 6px; border-bottom: 1px solid var(--border-color); text-align: left;
+        }
+        .variant-edit-table input[type="text"],
+        .variant-edit-table input[type="number"] {
+            padding: 0.35rem 0.5rem; font-size: 0.84rem;
+        }
+        .variant-edit-table input[type="color"] {
+            width: 30px; height: 30px; border: none; background: transparent; cursor: pointer; padding: 0;
+        }
+
+        .fine-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px;
+        }
+        .fine-grid label { font-size: 0.74rem; color: var(--text-secondary); display: block; margin-bottom: 2px; }
+        .fine-grid input { padding: 0.38rem 0.5rem; font-size: 0.84rem; }
+
+        .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .glass-card:hover { transform: none; }
+
+        /* === 印刷専用領域（画面では非表示） === */
+        #printArea { display: none; }
+
+        /* === モバイル調整 === */
+        @media (max-width: 860px) {
+            .pos-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 600px) {
+            .merch-tabs { gap: 3px; padding: 4px; }
+            .merch-tab-btn { font-size: 0.76rem; padding: 0.55rem 0.2rem; flex-direction: column; gap: 2px; }
+            .stock-summary-strip { grid-template-columns: repeat(2, 1fr); }
+            .subtotal-amount { font-size: 1.35rem; }
+        }
+
+        /* === 印刷CSS（A4ラベル・テプラをミリ単位で正確出力） === */
+        @media print {
+            @page { size: A4 portrait; margin: 0 !important; }
+            html, body {
+                margin: 0 !important; padding: 0 !important;
+                background: #fff !important; color: #000 !important;
+                width: auto !important; height: auto !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .auth-overlay, .site-header, .page-wrapper, .modal-overlay, .toast-container {
+                display: none !important;
+            }
+            #printArea {
+                display: block !important;
+                margin: 0 !important; padding: 0 !important;
+            }
+            .print-sheet {
+                position: relative;
+                box-sizing: border-box;
+                page-break-after: always;
+                break-after: page;
+                overflow: hidden;
+                background: #fff;
+                color: #000;
+            }
+            .print-sheet:last-child { page-break-after: auto; break-after: auto; }
+            .print-sheet-header {
+                position: absolute; top: 2mm; left: 6mm; right: 6mm;
+                font-size: 7pt; font-weight: 700; color: #333;
+                display: flex; justify-content: space-between; align-items: center;
+                pointer-events: none; z-index: 2;
+            }
+            .print-label-cell {
+                position: absolute; box-sizing: border-box;
+                display: flex; align-items: center; justify-content: center;
+                overflow: hidden; padding: 0.8mm;
+            }
+            .print-label-cell.show-border { border: 0.25mm dashed #999; }
+            .print-label-cell.is-circle { border-radius: 50%; flex-direction: column; }
+            .print-label-cell svg { display: block; flex-shrink: 0; }
+            .print-label-meta {
+                font-family: monospace; color: #000; line-height: 1.15;
+                overflow: hidden; white-space: nowrap;
+            }
+        }
+    </style>
+    <style id="dynamicPrintPageStyle"></style>
+</head>
+
+<body>
+    <!-- パスワード認証オーバーレイ（admin.htmlとパスコード共有） -->
+    <div class="auth-overlay" id="authOverlay">
+        <div class="auth-box">
+            <div class="auth-icon">🛍️</div>
+            <h2>物販・在庫管理</h2>
+            <p class="auth-desc">運営用パスコードを入力してください</p>
+            <input type="password" class="auth-input" id="authPass" placeholder="パスコード" autocomplete="off" inputmode="numeric">
+            <div class="auth-error-msg" id="authError"></div>
+            <button class="btn btn-primary auth-submit" id="authSubmitBtn" onclick="MerchApp.checkAuth()">ログイン</button>
+        </div>
+    </div>
+
+    <header class="site-header content-hidden" id="siteHeader">
+        <div class="container">
+            <a href="index.html" class="site-logo"><span>SmileRT</span></a>
+            <nav class="site-nav">
+                <a href="index.html">ホーム</a>
+                <a href="performer.html">出演者</a>
+                <a href="admin.html">管理</a>
+                <a href="view.html">技術資料</a>
+                <a href="merch.html" class="active">物販</a>
+            </nav>
+        </div>
+    </header>
+
+    <div class="page-wrapper content-hidden" id="pageWrapper">
+        <div class="container mt-lg">
+
+            <!-- トップバー：開催回・スタッフ/レジ・接続状態 -->
+            <div class="merch-topbar">
+                <div class="merch-topbar-group">
+                    <label for="sessionSelect">🎪 開催回</label>
+                    <select class="form-select" id="sessionSelect" onchange="MerchApp.selectSession(this.value)"></select>
+                    <button class="btn btn-secondary btn-sm" onclick="MerchApp.openSessionModal()" title="開催回を追加・管理">＋</button>
+                </div>
+                <div class="merch-topbar-group">
+                    <label for="staffSelect">👤 レジ/担当</label>
+                    <select class="form-select" id="staffSelect" onchange="MerchApp.selectStaff(this.value)"></select>
+                    <button class="btn btn-secondary btn-sm" onclick="MerchApp.openStaffModal()" title="スタッフ・レジ名を追加">＋</button>
+                </div>
+                <div class="merch-status-pills">
+                    <span class="conn-pill" id="connStatusPill">
+                        <span class="conn-dot" id="connDot"></span>
+                        <span id="connText">接続中...</span>
+                    </span>
+                    <button class="btn btn-secondary btn-sm" id="soundToggleBtn" onclick="MerchApp.toggleSound()" title="効果音 ON/OFF">🔊 音ON</button>
+                    <button class="btn btn-secondary btn-sm" id="themeToggleBtn" onclick="MerchApp.toggleTheme()" title="ダークモード切替">🌓</button>
+                </div>
+            </div>
+
+            <!-- 4メインタブ -->
+            <div class="merch-tabs" role="tablist">
+                <button class="merch-tab-btn active" data-tab="pos" onclick="MerchApp.switchTab('pos')">📷 レジ・スキャン</button>
+                <button class="merch-tab-btn" data-tab="stock" onclick="MerchApp.switchTab('stock')">📦 在庫・箱管理</button>
+                <button class="merch-tab-btn" data-tab="sales" onclick="MerchApp.switchTab('sales')">💰 売上集計</button>
+                <button class="merch-tab-btn" data-tab="setup" onclick="MerchApp.switchTab('setup')">🏷️ 商品・QR印刷</button>
+            </div>
+
+            <!-- =====================================================
+                 TAB 1: レジ・スキャン
+                 ===================================================== -->
+            <section class="merch-panel active" id="panel-pos">
+                <!-- 今回のお会計（小計・お釣りサポート） -->
+                <div class="subtotal-bar">
+                    <div class="subtotal-main">
+                        <div>
+                            <div class="subtotal-label">今回のお客さん小計（この端末）</div>
+                            <span class="subtotal-amount" id="subtotalAmount">¥0</span>
+                            <span class="subtotal-count" id="subtotalCount">（0点）</span>
+                        </div>
+                    </div>
+                    <div class="subtotal-calc">
+                        <input type="number" class="form-input" id="receivedCashInput" placeholder="お預かり円" min="0" step="100" oninput="MerchApp.updateChangeCalc()">
+                        <span class="change-display" id="changeDisplay">お釣り: -</span>
+                        <button class="btn btn-primary btn-sm" onclick="MerchApp.resetSubtotal()">次のお客さん</button>
+                    </div>
+                </div>
+
+                <div class="pos-grid">
+                    <!-- 左：QRカメラスキャナー -->
+                    <div class="glass-card" style="padding: var(--space-lg)">
+                        <div class="scan-mode-bar">
+                            <button class="mode-btn active-sell" id="modeSellBtn" onclick="MerchApp.setScanMode('sell')">🟢 販売スキャン</button>
+                            <button class="mode-btn" id="modeInspectBtn" onclick="MerchApp.setScanMode('inspect')">🔍 中身確認（減らさない）</button>
+                        </div>
+
+                        <div class="scanner-viewport" id="scannerViewport">
+                            <video id="scannerVideo" playsinline muted style="display:none"></video>
+                            <div class="scanner-reticle" id="scannerReticle" style="display:none"></div>
+                            <div class="scanner-placeholder" id="scannerPlaceholder">
+                                <div style="font-size:2rem;margin-bottom:6px">📷</div>
+                                <div>「カメラを起動」を押すと連続スキャンできます</div>
+                                <div style="font-size:0.78rem;color:#9ca3af;margin-top:4px">Bluetoothリーダーや下のID手入力でもOK</div>
+                            </div>
+                        </div>
+                        <canvas id="scannerCanvas" style="display:none"></canvas>
+
+                        <div class="scanner-controls">
+                            <button class="btn btn-primary btn-sm" id="cameraToggleBtn" onclick="MerchApp.toggleCamera()">▶ カメラを起動</button>
+                            <button class="btn btn-secondary btn-sm" id="torchBtn" onclick="MerchApp.toggleTorch()" style="display:none">🔦 ライト</button>
+                            <button class="btn btn-secondary btn-sm" id="switchCamBtn" onclick="MerchApp.switchCamera()" style="display:none">🔄 切替</button>
+                            <button class="btn btn-secondary btn-sm" onclick="MerchApp.openManualSaleModal()">✍️ QRなしで手動販売</button>
+                        </div>
+
+                        <!-- Bluetoothリーダー／ID直接入力 -->
+                        <form class="scan-manual-row" onsubmit="event.preventDefault(); MerchApp.submitManualCode();">
+                            <input type="text" class="form-input" id="manualCodeInput" placeholder="QR文字列を入力 / Bluetoothリーダーで読取" autocomplete="off">
+                            <button type="submit" class="btn btn-secondary btn-sm">読取</button>
+                        </form>
+
+                        <!-- スキャン結果バナー -->
+                        <div class="scan-result-banner" id="scanResultBanner">
+                            <div class="scan-result-title" id="scanResultTitle">待機中</div>
+                            <div class="scan-result-sub" id="scanResultSub">QRコードをかざすか、右側のグッズボタンをタップして販売します</div>
+                        </div>
+                    </div>
+
+                    <!-- 右：通常グッズ ワンタップ販売 ＆ 直近履歴 -->
+                    <div class="flex flex-col gap-md">
+                        <div class="glass-card" style="padding: var(--space-lg)">
+                            <div class="flex items-center justify-between mb-sm">
+                                <h3 style="font-size:1.05rem">🛍️ 通常グッズ・ワンタップ販売</h3>
+                                <span class="text-small" id="tapGoodsHint">タップで即カウント</span>
+                            </div>
+                            <div id="tapGoodsContainer"></div>
+                        </div>
+
+                        <div class="glass-card" style="padding: var(--space-lg)">
+                            <div class="flex items-center justify-between mb-sm">
+                                <h3 style="font-size:1.05rem">🕒 直近の販売（全員リアルタイム）</h3>
+                                <span class="text-small">誤操作は1タップ取消</span>
+                            </div>
+                            <div class="recent-list" id="recentSalesList"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- =====================================================
+                 TAB 2: 在庫・箱管理
+                 ===================================================== -->
+            <section class="merch-panel" id="panel-stock">
+                <div class="flex flex-wrap items-center justify-between gap-sm mb-md">
+                    <div class="flex items-center gap-sm flex-wrap">
+                        <label for="stockProductFilter" style="font-size:0.85rem;font-weight:700">表示商品:</label>
+                        <select class="form-select" id="stockProductFilter" style="width:auto;min-width:190px;padding:0.42rem 2rem 0.42rem 0.7rem" onchange="MerchApp.renderStockTab()"></select>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" onclick="MerchApp.switchTab('setup')">＋ 商品・種類を編集</button>
+                </div>
+                <div id="stockContainer"></div>
+
+                <details class="glass-card mt-lg" style="padding: var(--space-md)">
+                    <summary style="cursor:pointer;font-weight:700;font-size:0.9rem">📋 投入・在庫操作の履歴（直近50件）</summary>
+                    <div class="table-scroll mt-sm" id="stockLogsContainer"></div>
+                </details>
+            </section>
+
+            <!-- =====================================================
+                 TAB 3: 売上集計
+                 ===================================================== -->
+            <section class="merch-panel" id="panel-sales">
+                <div class="glass-card mb-md" style="padding: var(--space-md)">
+                    <div class="flex flex-wrap items-center gap-sm">
+                        <select class="form-select" id="salesFilterSession" style="width:auto;min-width:160px;padding:0.4rem 2rem 0.4rem 0.7rem" onchange="MerchApp.renderSalesTab()"></select>
+                        <select class="form-select" id="salesFilterStaff" style="width:auto;min-width:130px;padding:0.4rem 2rem 0.4rem 0.7rem" onchange="MerchApp.renderSalesTab()"></select>
+                        <select class="form-select" id="salesFilterProduct" style="width:auto;min-width:150px;padding:0.4rem 2rem 0.4rem 0.7rem" onchange="MerchApp.renderSalesTab()"></select>
+                        <label class="form-check" style="margin-left:auto;font-size:0.82rem">
+                            <input type="checkbox" id="salesShowCancelled" onchange="MerchApp.renderSalesTab()"> 取消済も表示
+                        </label>
+                        <button class="btn btn-secondary btn-sm" onclick="MerchApp.exportSalesCsv()">⬇ CSV出力</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid" id="salesKpiGrid"></div>
+
+                <div class="pos-grid mb-lg">
+                    <div class="glass-card" style="padding: var(--space-lg)">
+                        <h3 style="font-size:1rem;margin-bottom:var(--space-sm)">🧾 スタッフ／レジ別 売上（レジ締め用）</h3>
+                        <div class="table-scroll" id="salesByStaffContainer"></div>
+                    </div>
+                    <div class="glass-card" style="padding: var(--space-lg)">
+                        <h3 style="font-size:1rem;margin-bottom:var(--space-sm)">📊 商品・種類別 売れ行き</h3>
+                        <div id="salesByVariantContainer"></div>
+                    </div>
+                </div>
+
+                <div class="glass-card" style="padding: var(--space-lg)">
+                    <div class="flex items-center justify-between mb-sm">
+                        <h3 style="font-size:1rem">📝 販売履歴一覧</h3>
+                        <span class="text-small" id="salesHistoryCount"></span>
+                    </div>
+                    <div class="table-scroll" id="salesHistoryContainer"></div>
+                </div>
+            </section>
+
+            <!-- =====================================================
+                 TAB 4: 商品設定・QRテンプレート印刷
+                 ===================================================== -->
+            <section class="merch-panel" id="panel-setup">
+                <div class="setting-split">
+                    <!-- 商品管理 -->
+                    <div class="glass-card" style="padding: var(--space-lg)">
+                        <div class="flex flex-wrap items-center justify-between gap-sm mb-md">
+                            <div>
+                                <h3 style="font-size:1.1rem">📦 商品（グッズ）管理</h3>
+                                <p class="text-small">ランダム商品も、パーカー等の通常グッズも自由に追加・編集できます</p>
+                            </div>
+                            <div class="flex flex-wrap gap-xs">
+                                <button class="btn btn-secondary btn-sm" onclick="MerchApp.quickCreateSticker15()">✨ ステッカー15種×100枚を作成</button>
+                                <button class="btn btn-primary btn-sm" onclick="MerchApp.openProductModal()">＋ 新しいグッズを追加</button>
+                            </div>
+                        </div>
+                        <div id="setupProductsList"></div>
+                    </div>
+
+                    <!-- QRコード作成＆テンプレート印刷 -->
+                    <div class="glass-card" style="padding: var(--space-lg)">
+                        <h3 style="font-size:1.1rem;margin-bottom:4px">🏷️ QRシール作成・テンプレート印刷</h3>
+                        <p class="text-small mb-md">用紙テンプレートと見た目テンプレートを選んで印刷／テプラ用CSVを書き出せます（ランダム商品はシール本体に種類名を印字しません）</p>
+
+                        <!-- Step 1: 対象商品と発行枚数 -->
+                        <div class="form-row mb-md">
+                            <div class="form-group" style="margin-bottom:0">
+                                <label class="form-label">1. 対象商品</label>
+                                <select class="form-select" id="qrProductSelect" onchange="MerchApp.onQrProductChange()"></select>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0">
+                                <label class="form-label">発行メモ（任意）</label>
+                                <input type="text" class="form-input" id="qrBatchNote" placeholder="例：12/20 LIVE初回分">
+                            </div>
+                        </div>
+
+                        <div id="qrCountSelectorWrap" class="mb-md"></div>
+
+                        <!-- Step 2: 用紙テンプレート選択 -->
+                        <div class="mb-md">
+                            <div class="flex items-center justify-between mb-xs">
+                                <label class="form-label" style="margin:0">2. 用紙・サイズテンプレート</label>
+                                <button class="btn btn-ghost btn-sm" onclick="MerchApp.toggleFineTune()">⚙️ mmサイズ微調整 / カスタム保存</button>
+                            </div>
+                            <div class="qr-tpl-grid" id="qrPaperTemplateGrid"></div>
+
+                            <!-- 微調整パネル -->
+                            <div id="qrFineTunePanel" style="display:none; padding:var(--space-md); border:1px solid var(--border-color); border-radius:var(--radius-md); background:var(--bg-secondary); margin-bottom:var(--space-md)">
+                                <div class="fine-grid">
+                                    <div><label>用紙幅(mm)</label><input type="number" step="0.1" class="form-input" id="ftPageW" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>用紙高(mm)</label><input type="number" step="0.1" class="form-input" id="ftPageH" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>列数</label><input type="number" step="1" min="1" class="form-input" id="ftCols" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>行数</label><input type="number" step="1" min="1" class="form-input" id="ftRows" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>ラベル幅(mm)</label><input type="number" step="0.1" class="form-input" id="ftLabelW" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>ラベル高(mm)</label><input type="number" step="0.1" class="form-input" id="ftLabelH" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>上余白(mm)</label><input type="number" step="0.1" class="form-input" id="ftMarginT" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>左余白(mm)</label><input type="number" step="0.1" class="form-input" id="ftMarginL" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>横間隔(mm)</label><input type="number" step="0.1" class="form-input" id="ftGapX" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>縦間隔(mm)</label><input type="number" step="0.1" class="form-input" id="ftGapY" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>QRサイズ(mm)</label><input type="number" step="0.5" min="6" class="form-input" id="ftQrSize" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>ズレ補正X(mm)</label><input type="number" step="0.2" class="form-input" id="ftOffX" oninput="MerchApp.onFineTuneInput()"></div>
+                                    <div><label>ズレ補正Y(mm)</label><input type="number" step="0.2" class="form-input" id="ftOffY" oninput="MerchApp.onFineTuneInput()"></div>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-sm mt-sm">
+                                    <label class="form-check" style="font-size:0.82rem">
+                                        <input type="checkbox" id="ftIsCircle" onchange="MerchApp.onFineTuneInput()"> 丸型シール
+                                    </label>
+                                    <input type="text" class="form-input" id="customTplName" placeholder="マイテンプレート名" style="max-width:210px;padding:0.35rem 0.6rem;font-size:0.84rem;margin-left:auto">
+                                    <button class="btn btn-secondary btn-sm" onclick="MerchApp.saveCurrentAsCustomTemplate()">💾 テンプレ保存</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Step 3: シール見た目テンプレート -->
+                        <div class="mb-md">
+                            <label class="form-label">3. シールの見た目テンプレート</label>
+                            <div class="qr-tpl-grid" id="qrStyleTemplateGrid"></div>
+                            <div class="flex flex-wrap items-center gap-md mt-xs">
+                                <div id="qrBrandTextWrap" style="display:none">
+                                    <input type="text" class="form-input" id="qrBrandText" value="SmileRT" placeholder="印字テキスト" style="width:180px;padding:0.38rem 0.65rem;font-size:0.85rem" oninput="MerchApp.renderQrPreview()">
+                                </div>
+                                <label class="form-check" style="font-size:0.83rem">
+                                    <input type="checkbox" id="qrOptPagePerVariant" checked> 種類ごとにページを分ける（貼り間違い防止）
+                                </label>
+                                <label class="form-check" style="font-size:0.83rem">
+                                    <input type="checkbox" id="qrOptShowBorder"> シール枠線を印刷（位置合わせ用）
+                                </label>
+                                <label class="form-check" id="qrOptNormalLabelWrap" style="font-size:0.83rem;display:none">
+                                    <input type="checkbox" id="qrOptShowVariantName" checked onchange="MerchApp.renderQrPreview()"> シール内に種類・サイズ名を印字（通常グッズのみ）
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- リアルタイム 1枚プレビュー -->
+                        <div class="qr-preview-box mb-md">
+                            <div class="text-small mb-xs">1枚の実寸イメージ（プレビュー）</div>
+                            <div id="qrSinglePreview"></div>
+                        </div>
+
+                        <!-- 発行・印刷アクション -->
+                        <div class="flex flex-wrap gap-sm mb-lg">
+                            <button class="btn btn-primary" onclick="MerchApp.generateAndPrint(false)">🖨️ QRを発行して印刷する</button>
+                            <button class="btn btn-secondary" onclick="MerchApp.generateAndTepraCsv()">📄 QRを発行してテプラ用CSV出力</button>
+                            <button class="btn btn-ghost btn-sm" onclick="MerchApp.printAlignmentTest()">📐 位置合わせテスト印刷（QR発行なし）</button>
+                        </div>
+
+                        <!-- 発行済みバッチ履歴（再印刷・CSV・無効化） -->
+                        <h4 style="font-size:0.95rem;margin-bottom:var(--space-sm)">🗂️ 発行済みQRバッチ履歴（再印刷・テプラCSV・無効化）</h4>
+                        <div class="table-scroll" id="qrBatchesContainer"></div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <!-- =====================================================
+         MODALS
+         ===================================================== -->
+    <!-- 商品追加モーダル -->
+    <div class="modal-overlay" id="productModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>新しいグッズを追加</h3>
+                <button class="btn btn-ghost btn-icon" onclick="MerchApp.closeModal('productModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">商品名<span class="required">*</span></label>
+                    <input type="text" class="form-input" id="newProdName" placeholder="例：ランダムステッカー / SmileRTパーカー">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">管理タイプ</label>
+                        <select class="form-select" id="newProdType" onchange="MerchApp.onNewProdTypeChange()">
+                            <option value="random">🎲 ランダム（箱投入＋個別QR）</option>
+                            <option value="normal">👕 通常グッズ（サイズ/単品種・タップ売）</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">単価（円）</label>
+                        <input type="number" class="form-input" id="newProdPrice" value="300" min="0" step="50">
+                    </div>
+                </div>
+                <div id="newProdRandomOpts">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">種類数（あとで増減可）</label>
+                            <input type="number" class="form-input" id="newProdVarCount" value="15" min="1" max="100">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">1種類あたりの初期枚数</label>
+                            <input type="number" class="form-input" id="newProdEachStock" value="100" min="0">
+                        </div>
+                    </div>
+                </div>
+                <div id="newProdNormalOpts" style="display:none">
+                    <div class="form-group">
+                        <label class="form-label">バリエーション（カンマ区切り・1種のみなら「標準」）</label>
+                        <input type="text" class="form-input" id="newProdNormalVars" value="S, M, L, XL" placeholder="例：S, M, L, XL または 標準">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">各バリエーションの初期在庫数</label>
+                        <input type="number" class="form-input" id="newProdNormalStock" value="10" min="0">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" onclick="MerchApp.closeModal('productModal')">キャンセル</button>
+                <button class="btn btn-primary" onclick="MerchApp.submitNewProduct()">追加する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 開催回管理モーダル -->
+    <div class="modal-overlay" id="sessionModal">
+        <div class="modal" style="max-width:480px">
+            <div class="modal-header">
+                <h3>開催回（イベント）の管理</h3>
+                <button class="btn btn-ghost btn-icon" onclick="MerchApp.closeModal('sessionModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">開催回名</label>
+                        <input type="text" class="form-input" id="newSessionName" placeholder="例：SmileRT LIVE Vol.5">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">日付</label>
+                        <input type="date" class="form-input" id="newSessionDate">
+                    </div>
+                </div>
+                <button class="btn btn-primary btn-sm mb-md" onclick="MerchApp.createNewSession()">＋ 開催回を追加して切替</button>
+                <div id="sessionManageList"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- スタッフ／レジ名管理モーダル -->
+    <div class="modal-overlay" id="staffModal">
+        <div class="modal" style="max-width:440px">
+            <div class="modal-header">
+                <h3>レジ・スタッフ名の追加</h3>
+                <button class="btn btn-ghost btn-icon" onclick="MerchApp.closeModal('staffModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="flex gap-xs mb-md">
+                    <input type="text" class="form-input" id="newStaffName" placeholder="例：レジA（たくと）">
+                    <button class="btn btn-primary btn-sm" onclick="MerchApp.addNewStaff()">追加</button>
+                </div>
+                <div id="staffPresetList" class="flex flex-col gap-xs"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 手動販売モーダル（QR破損時など） -->
+    <div class="modal-overlay" id="manualSaleModal">
+        <div class="modal" style="max-width:520px">
+            <div class="modal-header">
+                <h3>✍️ QRなしで手動販売を記録</h3>
+                <button class="btn btn-ghost btn-icon" onclick="MerchApp.closeModal('manualSaleModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <p class="text-small mb-md">シール破損などでQRが読めない場合、種類を選んで在庫から直接 -1 できます。</p>
+                <div class="form-group">
+                    <label class="form-label">商品</label>
+                    <select class="form-select" id="manualSaleProd" onchange="MerchApp.renderManualSaleVariants()"></select>
+                </div>
+                <div id="manualSaleVariantButtons" class="tap-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- トーストコンテナ -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- 印刷専用エリア（@media print 時のみ表示） -->
+    <div id="printArea"></div>
+
+    <!-- Firebase SDK + 既存設定 + 専用ロジック + QRライブラリ -->
+    <script src="https://www.gstatic.com/firebasejs/13.1.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/13.1.0/firebase-database-compat.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <script src="js/merch.js"></script>
+    <script src="js/merch-ui.js"></script>
+</body>
+
+</html>
