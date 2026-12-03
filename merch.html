@@ -650,6 +650,16 @@
         .print-preview-hint {
             font-size: 0.74rem; color: var(--m-ink-3); margin-top: 10px; line-height: 1.5;
         }
+        .print-pdf-ready-bar {
+            display: none; align-items: center; justify-content: space-between; flex-wrap: wrap;
+            gap: 8px; margin-top: 10px; padding: 9px 11px; border-radius: 8px;
+            background: var(--m-ok-soft); border: 1px solid rgba(47, 125, 95, 0.28);
+            font-size: 0.78rem; color: var(--m-ok);
+        }
+        .print-pdf-ready-bar.show { display: flex; }
+        .print-modal-footer {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+        }
 
         .variant-edit-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
         .variant-edit-table th {
@@ -886,6 +896,8 @@
             .qr-action-btns .btn { width: 100%; justify-content: center; }
             .print-preview-canvas { max-height: 46dvh; padding: 8px; }
             .print-offset-bar input { width: 64px; height: 32px; }
+            .print-modal-footer { flex-direction: column-reverse; align-items: stretch; }
+            .print-modal-footer .btn { width: 100%; justify-content: center; }
 
             /* iOS Safari フォーカス時自動ズーム防止（16px以上） */
             input[type="text"],
@@ -922,6 +934,7 @@
                 margin: 0 !important; padding: 0 !important;
                 background: #fff !important; color: #000 !important;
                 width: auto !important; height: auto !important;
+                max-width: none !important;
                 overflow: visible !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
@@ -1455,11 +1468,19 @@
                     <label>Y(mm) <input type="number" step="0.2" class="form-input tnum" id="ppOffY" oninput="MerchApp.onPrintPreviewOffsetChange()"></label>
                 </div>
                 <div class="print-preview-canvas" id="printPreviewCanvas"></div>
-                <p class="print-preview-hint" id="printPreviewHint">印刷画面では「倍率100%（実際のサイズ）」「余白なし」に設定すると用紙にぴったり合います。LINE等のアプリ内ブラウザでは印刷が開かないことがあるため、その場合は Safari / Chrome で開いて印刷してください。</p>
+                <div class="print-pdf-ready-bar" id="printPdfReadyBar">
+                    <span id="printPdfReadyMsg" style="font-weight:600">実寸PDFを作成しました</span>
+                    <div class="flex items-center gap-xs flex-wrap">
+                        <a class="btn btn-secondary btn-sm" id="printPdfOpenLink" href="#" target="_blank" rel="noopener">PDFを開く</a>
+                        <a class="btn btn-primary btn-sm" id="printPdfSaveLink" href="#" download="smilert_qr.pdf">再ダウンロード</a>
+                    </div>
+                </div>
+                <p class="print-preview-hint" id="printPreviewHint">スマホで印刷が開かない場合は「PDFを保存 / 共有」から実寸PDFを保存し、ファイルアプリやコンビニ印刷・AirPrintで「倍率100%（実際のサイズ）」「余白なし」で印刷してください。</p>
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer print-modal-footer">
                 <button type="button" class="btn btn-ghost" onclick="MerchApp.closeModal('printPreviewModal')">閉じる</button>
-                <button type="button" class="btn btn-primary" id="executePrintBtn" onclick="MerchApp.executeNativePrint()">このシートを印刷 / PDF保存</button>
+                <button type="button" class="btn btn-secondary" id="executePrintBtn" onclick="MerchApp.executeNativePrint()">ブラウザで直接印刷</button>
+                <button type="button" class="btn btn-primary" id="downloadPdfBtn" onclick="MerchApp.downloadPrintPdf()">PDFを保存 / 共有</button>
             </div>
         </div>
     </div>

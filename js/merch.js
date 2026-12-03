@@ -2673,6 +2673,324 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${paths}" fill="#000000"/></svg>`;
   }
 
+  // --- Pure JS Vector PDF 1.4 Builder (実寸mm精度・外部ライブラリ不要・同期生成) ---
+  function _pdfEscapeAscii(str) {
+    return String(str).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  }
+
+  function _isPdfAscii(str) {
+    return /^[\x20-\x7E]*$/.test(String(str));
+  }
+
+  function _strToBytes(str) {
+    const out = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xff;
+    return out;
+  }
+
+  function _dataUrlToJpegBytes(dataUrl) {
+    const idx = dataUrl.indexOf(',');
+    const b64 = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+    const bin = global.atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 0xff;
+    return bytes;
+  }
+
+  function _renderHeaderJpeg(leftText, rightText, widthMm, heightMm) {
+    const dpi = 220;
+    const pxPerMm = dpi / 25.4;
+    const w = Math.max(40, Math.round(widthMm * pxPerMm));
+    const h = Math.max(16, Math.round(heightMm * pxPerMm));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    const fontPx = Math.max(12, Math.round((7 * 25.4 / 72) * pxPerMm));
+    ctx.font = `700 ${fontPx}px "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif`;
+    ctx.fillStyle = '#333333';
+    ctx.textBaseline = 'middle';
+    const cy = h * 0.55;
+    if (rightText) {
+      ctx.textAlign = 'right';
+      ctx.fillText(String(rightText), w - 2, cy);
+    }
+    const rightReserve = rightText ? ctx.measureText(String(rightText)).width + 16 : 0;
+    ctx.textAlign = 'left';
+    ctx.fillText(String(leftText || ''), 2, cy, Math.max(20, w - rightReserve - 4));
+    return { width: w, height: h, bytes: _dataUrlToJpegBytes(cv.toDataURL('image/jpeg', 0.92)) };
+  }
+
+  function _renderTextBlockJpeg(lines, boxWidthMm, boxHeightMm, align) {
+    const dpi = 260;
+    const pxPerMm = dpi / 25.4;
+    const w = Math.max(24, Math.round(boxWidthMm * pxPerMm));
+    const h = Math.max(16, Math.round(boxHeightMm * pxPerMm));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = align === 'left' ? 'left' : 'center';
+    ctx.textBaseline = 'middle';
+
+    const ptToPx = (25.4 / 72) * pxPerMm;
+    const lineHeights = lines.map(l => l.pt * ptToPx * 1.22);
+    const totalH = lineHeights.reduce((a, b) => a + b, 0);
+    let y = Math.max(0, (h - totalH) / 2);
+    const x = align === 'left' ? 1 : w / 2;
+
+    lines.forEach((l, idx) => {
+      const fPx = Math.max(8, l.pt * ptToPx);
+      const fam = l.isMono ? '"JetBrains Mono", monospace' : '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif';
+      ctx.font = `${l.weight || 400} ${fPx.toFixed(1)}px ${fam}`;
+      ctx.fillText(String(l.text || ''), x, y + lineHeights[idx] / 2, Math.max(10, w - 2));
+      y += lineHeights[idx];
+    });
+    return { width: w, height: h, bytes: _dataUrlToJpegBytes(cv.toDataURL('image/jpeg', 0.92)) };
+  }
+
+  function buildQrSheetPdf({ tpl, pages, showBorder = false }) {
+    const PT = 72 / 25.4; // 1mm -> pt
+    const pageW = (tpl.pageWidth || 210) * PT;
+    const pageH = (tpl.pageHeight || 297) * PT;
+    const toPdfY = (topMm, heightMm = 0) => pageH - (topMm + heightMm) * PT;
+    const fmt = (n) => Number(n).toFixed(2);
+
+    // 固定オブジェクト: 1=Catalog, 2=Pages, 3=Helvetica, 4=Helvetica-Bold, 5=Courier
+    const objects = new Map();
+    let nextObjId = 6;
+    const allocId = () => nextObjId++;
+
+    const imageCache = new Map(); // cacheKey -> { objId, name }
+    let imgSeq = 0;
+    const getOrAddImage = (key, renderFn) => {
+      if (imageCache.has(key)) return imageCache.get(key);
+      const img = renderFn();
+      const objId = allocId();
+      const name = `Im${++imgSeq}`;
+      const header = `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`;
+      objects.set(objId, { head: header, bin: img.bytes, tail: '\nendstream' });
+      const info = { objId, name };
+      imageCache.set(key, info);
+      return info;
+    };
+
+    const pageObjIds = [];
+
+    for (const pg of (pages || [])) {
+      const ops = [];
+      const usedImgs = new Map();
+
+      // ページ背景（白）
+      ops.push(`1 g 0 0 ${fmt(pageW)} ${fmt(pageH)} re f`);
+
+      // ヘッダー（貼付ガイド・位置合わせ情報）
+      if (pg.headerText && (tpl.pageHeight || 0) >= 100) {
+        const hdrW = Math.max(20, (tpl.pageWidth || 210) - 12);
+        const hdrH = 5.2;
+        const key = `hdr::${hdrW.toFixed(1)}::${pg.headerText}::${pg.pageNumText || ''}`;
+        const im = getOrAddImage(key, () => _renderHeaderJpeg(pg.headerText, pg.pageNumText || '', hdrW, hdrH));
+        usedImgs.set(im.name, im.objId);
+        ops.push(`q ${fmt(hdrW * PT)} 0 0 ${fmt(hdrH * PT)} ${fmt(6 * PT)} ${fmt(toPdfY(1.6, hdrH))} cm /${im.name} Do Q`);
+      }
+
+      // 各ラベルセルを描画
+      for (const cell of (pg.cells || [])) {
+        const xMm = cell.leftMm;
+        const yMm = cell.topMm;
+        const wMm = cell.widthMm;
+        const hMm = cell.heightMm;
+
+        // 枠線（破線・丸型または矩形）
+        if (showBorder) {
+          ops.push('q 0.58 G 0.65 w [2 2] 0 d');
+          if (cell.isCircle) {
+            const cx = (xMm + wMm / 2) * PT;
+            const cy = toPdfY(yMm, hMm / 2);
+            const r = (Math.min(wMm, hMm) / 2) * PT;
+            const k = 0.55228475 * r;
+            ops.push(`${fmt(cx + r)} ${fmt(cy)} m`);
+            ops.push(`${fmt(cx + r)} ${fmt(cy + k)} ${fmt(cx + k)} ${fmt(cy + r)} ${fmt(cx)} ${fmt(cy + r)} c`);
+            ops.push(`${fmt(cx - k)} ${fmt(cy + r)} ${fmt(cx - r)} ${fmt(cy + k)} ${fmt(cx - r)} ${fmt(cy)} c`);
+            ops.push(`${fmt(cx - r)} ${fmt(cy - k)} ${fmt(cx - k)} ${fmt(cy - r)} ${fmt(cx)} ${fmt(cy - r)} c`);
+            ops.push(`${fmt(cx + k)} ${fmt(cy - r)} ${fmt(cx + r)} ${fmt(cy - k)} ${fmt(cx + r)} ${fmt(cy)} c S`);
+          } else {
+            ops.push(`${fmt(xMm * PT)} ${fmt(toPdfY(yMm, hMm))} ${fmt(wMm * PT)} ${fmt(hMm * PT)} re S`);
+          }
+          ops.push('Q');
+        }
+
+        // 位置合わせテスト番号のみのセル
+        if (cell.alignTestNumber != null && !cell.qrCode) {
+          const numStr = String(cell.alignTestNumber);
+          const fPt = 6;
+          const approxW = numStr.length * fPt * 0.56;
+          const tx = (xMm + wMm / 2) * PT - approxW / 2;
+          const ty = toPdfY(yMm, hMm / 2) - fPt * 0.32;
+          ops.push(`q 0.6 g BT /F1 ${fPt} Tf ${fmt(tx)} ${fmt(ty)} Td (${_pdfEscapeAscii(numStr)}) Tj ET Q`);
+          continue;
+        }
+
+        const lines = cell.lines || [];
+        const hasText = lines.length > 0;
+        const padMm = 0.8;
+        const qrMm = cell.qrMm || 12;
+        const gapMm = cell.isHorizontal ? 1.5 : 0.5;
+        const ptToMm = 25.4 / 72;
+        const textH = lines.reduce((s, l) => s + l.pt * ptToMm * 1.22, 0);
+        const maxAsciiChars = lines.reduce((m, l) => Math.max(m, String(l.text || '').length), 0);
+        const estTextW = Math.min(
+          Math.max(4, wMm - padMm * 2 - (cell.isHorizontal ? qrMm + gapMm : 0)),
+          Math.max(8, maxAsciiChars * 1.35)
+        );
+
+        let qrXMm;
+        let qrYMm;
+        let textXMm;
+        let textYMm;
+        let textWMm;
+        let textHMm;
+
+        if (!hasText) {
+          qrXMm = xMm + (wMm - qrMm) / 2;
+          qrYMm = yMm + (hMm - qrMm) / 2;
+        } else if (cell.isHorizontal) {
+          const contentW = Math.min(wMm - padMm * 2, qrMm + gapMm + estTextW);
+          const startX = xMm + (wMm - contentW) / 2;
+          qrXMm = startX;
+          qrYMm = yMm + (hMm - qrMm) / 2;
+          textXMm = startX + qrMm + gapMm;
+          textWMm = Math.max(4, xMm + wMm - padMm - textXMm);
+          textHMm = Math.min(hMm - padMm * 2, Math.max(textH + 0.8, 4));
+          textYMm = yMm + (hMm - textHMm) / 2;
+        } else {
+          const totalH = qrMm + gapMm + textH;
+          const startY = yMm + Math.max(padMm, (hMm - totalH) / 2);
+          qrXMm = xMm + (wMm - qrMm) / 2;
+          qrYMm = startY;
+          textWMm = Math.max(4, wMm - padMm * 2);
+          textHMm = Math.max(3, Math.min(hMm - padMm - (startY + qrMm + gapMm - yMm), textH + 0.8));
+          textXMm = xMm + (wMm - textWMm) / 2;
+          textYMm = startY + qrMm + gapMm;
+        }
+
+        // QRコード本体（完全ベクター・行方向ランレングス結合で超軽量・無限解像度）
+        if (cell.qrCode && typeof global.qrcode === 'function') {
+          const qr = global.qrcode(0, 'M');
+          qr.addData(String(cell.qrCode));
+          qr.make();
+          const count = qr.getModuleCount();
+          const quiet = 2;
+          const total = count + quiet * 2;
+          const modPt = (qrMm * PT) / total;
+          const baseX = qrXMm * PT;
+          const topY = pageH - qrYMm * PT;
+
+          ops.push('q 0 g');
+          for (let r = 0; r < count; r++) {
+            let runStart = -1;
+            for (let c = 0; c <= count; c++) {
+              const dark = c < count && qr.isDark(r, c);
+              if (dark && runStart < 0) {
+                runStart = c;
+              } else if (!dark && runStart >= 0) {
+                const rx = baseX + (runStart + quiet) * modPt;
+                const ry = topY - (r + quiet + 1) * modPt;
+                const rw = (c - runStart) * modPt;
+                ops.push(`${fmt(rx)} ${fmt(ry)} ${fmt(rw)} ${fmt(modPt)} re f`);
+                runStart = -1;
+              }
+            }
+          }
+          ops.push('Q');
+        }
+
+        // テキスト描画（全行ASCIIならベクターフォント、日本語を含むなら高精細JPEG埋め込み）
+        if (hasText) {
+          const allAscii = lines.every(l => _isPdfAscii(l.text));
+          if (allAscii) {
+            ops.push('q 0 g');
+            let curTopMm = textYMm;
+            for (const l of lines) {
+              const lhMm = l.pt * ptToMm * 1.22;
+              const fontKey = l.isMono ? '/F3' : (l.weight >= 700 ? '/F2' : '/F1');
+              const charFactor = l.isMono ? 0.60 : (l.weight >= 700 ? 0.58 : 0.54);
+              const str = String(l.text || '');
+              const estPtW = str.length * l.pt * charFactor;
+              const tx = cell.isHorizontal
+                ? textXMm * PT
+                : (textXMm + textWMm / 2) * PT - estPtW / 2;
+              const ty = toPdfY(curTopMm, lhMm * 0.78);
+              ops.push(`BT ${fontKey} ${fmt(l.pt)} Tf ${fmt(tx)} ${fmt(ty)} Td (${_pdfEscapeAscii(str)}) Tj ET`);
+              curTopMm += lhMm;
+            }
+            ops.push('Q');
+          } else {
+            const align = cell.isHorizontal ? 'left' : 'center';
+            const tKey = `tb::${align}::${textWMm.toFixed(1)}::${textHMm.toFixed(1)}::` + lines.map(l => `${l.weight}|${l.pt}|${l.isMono ? 1 : 0}|${l.text}`).join('||');
+            const im = getOrAddImage(tKey, () => _renderTextBlockJpeg(lines, textWMm, textHMm, align));
+            usedImgs.set(im.name, im.objId);
+            ops.push(`q ${fmt(textWMm * PT)} 0 0 ${fmt(textHMm * PT)} ${fmt(textXMm * PT)} ${fmt(toPdfY(textYMm, textHMm))} cm /${im.name} Do Q`);
+          }
+        }
+      }
+
+      const streamStr = ops.join('\n');
+      const streamBytes = _strToBytes(streamStr);
+      const contentObjId = allocId();
+      objects.set(contentObjId, {
+        head: `<< /Length ${streamBytes.length} >>\nstream\n`,
+        bin: streamBytes,
+        tail: '\nendstream'
+      });
+
+      const xobjEntries = Array.from(usedImgs.entries()).map(([n, id]) => `/${n} ${id} 0 R`).join(' ');
+      const xobjPart = xobjEntries ? ` /XObject << ${xobjEntries} >>` : '';
+      const pageObjId = allocId();
+      objects.set(pageObjId, {
+        head: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmt(pageW)} ${fmt(pageH)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>${xobjPart} >> /Contents ${contentObjId} 0 R >>`
+      });
+      pageObjIds.push(pageObjId);
+    }
+
+    objects.set(1, { head: '<< /Type /Catalog /Pages 2 0 R >>' });
+    objects.set(2, { head: `<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageObjIds.length} >>` });
+    objects.set(3, { head: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>' });
+    objects.set(4, { head: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>' });
+    objects.set(5, { head: '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>' });
+
+    const totalObjs = nextObjId;
+    const chunks = [];
+    let byteLen = 0;
+    const pushStr = (s) => { const b = _strToBytes(s); chunks.push(b); byteLen += b.length; };
+    const pushBin = (b) => { chunks.push(b); byteLen += b.length; };
+
+    pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+    const offsets = new Array(totalObjs).fill(0);
+    for (let id = 1; id < totalObjs; id++) {
+      offsets[id] = byteLen;
+      const obj = objects.get(id);
+      pushStr(`${id} 0 obj\n${obj.head}`);
+      if (obj.bin) pushBin(obj.bin);
+      if (obj.tail) pushStr(obj.tail);
+      pushStr('\nendobj\n');
+    }
+
+    const xrefOffset = byteLen;
+    pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+    for (let id = 1; id < totalObjs; id++) {
+      pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+    }
+    pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
   // Export
   global.SmileRTMerch = {
     MerchStore,
@@ -2696,6 +3014,7 @@
     escHtml,
     normalizeQrCode,
     downloadCsv,
-    generateQrSvg
+    generateQrSvg,
+    buildQrSheetPdf
   };
 })(window);

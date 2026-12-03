@@ -10,7 +10,7 @@
     MerchStore, Feedback, BUILTIN_QR_TEMPLATES, QR_STYLE_TEMPLATES,
     MERCH_STAFF_KEY, MERCH_SESSION_KEY, MERCH_AUTH_KEY, ADMIN_AUTH_KEY,
     MERCH_AUTH_PASS, MERCH_AUTH_DURATION, MERCH_DEVICE_KEY,
-    genId, formatYen, formatDateTime, formatTimeShort, todayStr, escHtml, generateQrSvg
+    genId, formatYen, formatDateTime, formatTimeShort, todayStr, escHtml, generateQrSvg, buildQrSheetPdf
   } = M;
 
   const store = new MerchStore();
@@ -60,6 +60,9 @@
   let qrCalibRefMm = 50; // 50mm(定規5cm) | 85.6mm(ICカード・クレカ)
   let _qrResizeTimer = null;
   let printPreviewState = { pageIndex: 0, totalPages: 0, isAlignmentTest: false, title: '', summary: '' };
+  let lastPrintSheetSpec = null;
+  let lastPrintPdfUrl = '';
+  let lastPrintPdfBlob = null;
 
   function getEstimatedPxPerMm() {
     try {
@@ -1741,21 +1744,19 @@
     renderQrTemplateGrids();
   }
 
-  function buildStickerInnerHtml(code, tpl, styleId, opts = {}) {
-    const pxPerMm = typeof opts.pxPerMm === 'number' && opts.pxPerMm > 0 ? opts.pxPerMm : null;
+  function computeStickerLayout(code, tpl, styleId, opts = {}) {
     const isHorizontal = !tpl.isCircle && (tpl.labelWidth >= tpl.labelHeight * 1.25);
     const hasText = styleId !== 'qr_only' || opts.showVariantName;
 
-    // テキスト行数を把握して、丸型・縦型ラベルでQRや四隅がはみ出さないよう安全クランプ
     const lineSpecs = [];
     if (styleId === 'qr_brand' && opts.brandText) {
-      lineSpecs.push({ text: opts.brandText, pt: tpl.labelHeight < 15 ? 5 : 6.5, weight: 800, ls: false });
+      lineSpecs.push({ text: opts.brandText, pt: tpl.labelHeight < 15 ? 5 : 6.5, weight: 800, ls: false, isMono: false });
     }
     if (opts.showVariantName && opts.variantName) {
-      lineSpecs.push({ text: opts.variantName, pt: tpl.labelHeight < 15 ? 4.8 : 6, weight: 700, ls: false });
+      lineSpecs.push({ text: opts.variantName, pt: tpl.labelHeight < 15 ? 4.8 : 6, weight: 700, ls: false, isMono: false });
     }
     if (styleId === 'qr_id' || styleId === 'qr_brand') {
-      lineSpecs.push({ text: code, pt: tpl.labelHeight < 15 ? 4.5 : 5.5, weight: 400, ls: true });
+      lineSpecs.push({ text: code, pt: tpl.labelHeight < 15 ? 4.5 : 5.5, weight: 400, ls: true, isMono: true });
     }
 
     const ptToMm = 25.4 / 72;
@@ -1763,7 +1764,6 @@
     let maxQr;
     if (tpl.isCircle) {
       const diameter = Math.min(tpl.labelWidth, tpl.labelHeight);
-      // 円に内接する最大正方形 (D * 0.68) ＋テキスト分の安全マージン
       const inscribed = diameter * 0.68;
       maxQr = Math.max(6, Math.min(tpl.qrSize, hasText ? Math.max(6, inscribed - textBlockMm * 0.85) : inscribed));
     } else {
@@ -1772,6 +1772,14 @@
     const qrMm = (!tpl.isCircle && hasText && !isHorizontal)
       ? Math.max(6, Math.min(maxQr, tpl.labelHeight - textBlockMm - 2.2))
       : maxQr;
+
+    return { isHorizontal, hasText, lineSpecs, qrMm };
+  }
+
+  function buildStickerInnerHtml(code, tpl, styleId, opts = {}) {
+    const pxPerMm = typeof opts.pxPerMm === 'number' && opts.pxPerMm > 0 ? opts.pxPerMm : null;
+    const { isHorizontal, hasText, lineSpecs, qrMm } = computeStickerLayout(code, tpl, styleId, opts);
+    const ptToMm = 25.4 / 72;
 
     const svg = generateQrSvg(code, 'M');
     const qrDim = pxPerMm
@@ -1980,7 +1988,18 @@
     renderQrPreview();
   }
 
+  function _clearPrintPdfReadyBar() {
+    const bar = document.getElementById('printPdfReadyBar');
+    if (bar) bar.classList.remove('show');
+    if (lastPrintPdfUrl) {
+      try { URL.revokeObjectURL(lastPrintPdfUrl); } catch (_) { /* ignore */ }
+      lastPrintPdfUrl = '';
+    }
+    lastPrintPdfBlob = null;
+  }
+
   function openPrintPreviewModal({ title, summary, totalPages, isAlignmentTest = false }) {
+    _clearPrintPdfReadyBar();
     printPreviewState = {
       pageIndex: 0,
       totalPages: Math.max(0, totalPages || 0),
@@ -2075,6 +2094,7 @@
     if (ftX) ftX.value = activeTplConfig.offsetX;
     if (ftY) ftY.value = activeTplConfig.offsetY;
     if (printPreviewState.isAlignmentTest) {
+      _clearPrintPdfReadyBar();
       const pages = renderPrintSheets([], null, true);
       printPreviewState.summary = `${activeTplConfig.name}（${activeTplConfig.pageWidth}×${activeTplConfig.pageHeight}mm / 補正 X:${activeTplConfig.offsetX} Y:${activeTplConfig.offsetY}mm）`;
       const sumEl = document.getElementById('printPreviewSummary');
@@ -2084,21 +2104,96 @@
     }
   }
 
-  function executeNativePrint() {
-    const ua = (navigator && navigator.userAgent) || '';
-    const isInApp = /\b(Line|FBAN|FBAV|Instagram|Twitter)\b/i.test(ua);
-    if (typeof global.print !== 'function') {
-      showToast('このブラウザは印刷機能に非対応です。Safari / Chrome で開いてお試しください', 'error');
+  function downloadPrintPdf() {
+    if (!lastPrintSheetSpec || !lastPrintSheetSpec.pages || lastPrintSheetSpec.pages.length === 0) {
+      showToast('PDF化する印刷シートがありません', 'error');
       return;
     }
-    if (isInApp) {
-      showToast('アプリ内ブラウザでは印刷が開かない場合があります。開かない時はSafari/Chromeで開いてください', 'info');
+    try {
+      // 完全同期で実寸mmベクターPDFを生成（スマホのユーザージェスチャー制限を切らない）
+      const blob = buildQrSheetPdf(lastPrintSheetSpec);
+      if (lastPrintPdfUrl) {
+        try { URL.revokeObjectURL(lastPrintPdfUrl); } catch (_) { /* ignore */ }
+      }
+      lastPrintPdfBlob = blob;
+      lastPrintPdfUrl = URL.createObjectURL(blob);
+      const filename = lastPrintSheetSpec.filename || `smilert_qr_${todayStr()}.pdf`;
+      const sizeKb = (blob.size / 1024).toFixed(1);
+
+      // どのブラウザ・WebViewでもユーザーが直接タップできるPDFリンクバーを即表示
+      const bar = document.getElementById('printPdfReadyBar');
+      const msg = document.getElementById('printPdfReadyMsg');
+      const openLink = document.getElementById('printPdfOpenLink');
+      const saveLink = document.getElementById('printPdfSaveLink');
+      if (msg) msg.textContent = `実寸PDF作成済（${lastPrintSheetSpec.pages.length}ページ / ${sizeKb}KB）`;
+      if (openLink) openLink.href = lastPrintPdfUrl;
+      if (saveLink) {
+        saveLink.href = lastPrintPdfUrl;
+        saveLink.download = filename;
+      }
+      if (bar) bar.classList.add('show');
+
+      const triggerDownload = () => {
+        const a = document.createElement('a');
+        a.href = lastPrintPdfUrl;
+        a.download = filename;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 200);
+      };
+
+      // スマホ（タッチ端末）でOS標準のファイル共有シートが使える場合は優先起動（AirPrint・ファイル保存・コンビニ印刷アプリへ直結）
+      const isTouch = Boolean(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+      if (isTouch && typeof File === 'function' && navigator && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+        const pdfFile = new File([blob], filename, { type: 'application/pdf' });
+        if (navigator.canShare({ files: [pdfFile] })) {
+          navigator.share({ files: [pdfFile], title: filename }).catch((err) => {
+            if (!err || err.name !== 'AbortError') {
+              triggerDownload();
+            }
+          });
+          return;
+        }
+      }
+
+      triggerDownload();
+      showToast(`実寸PDFを保存しました（${filename}）`, 'success');
+    } catch (err) {
+      console.error('PDF build failed:', err);
+      showToast('PDFの作成に失敗しました', 'error');
     }
-    // スマホSafari/Chromeのユーザージェスチャー制限を回避するため、クリック内で同期的に呼び出す
+  }
+
+  function executeNativePrint() {
+    if (typeof global.print !== 'function') {
+      showToast('このブラウザは直接印刷に非対応です。「PDFを保存 / 共有」をご利用ください', 'error');
+      return;
+    }
+    let afterPrintFired = false;
+    const onAfter = () => { afterPrintFired = true; };
+    global.addEventListener('afterprint', onAfter, { once: true });
+
+    const t0 = performance.now();
     try {
       global.print();
     } catch (_) {
-      showToast('印刷ダイアログを開けませんでした。ブラウザの共有・印刷メニューをお試しください', 'error');
+      global.removeEventListener('afterprint', onAfter);
+      showToast('直接印刷を開けませんでした。「PDFを保存 / 共有」から印刷してください', 'error');
+      return;
+    }
+    const elapsed = performance.now() - t0;
+
+    // LINE/Instagram/iOS Chrome等のアプリ内・一部スマホブラウザで window.print() が無反応(no-op)だった場合の自動検知
+    if (elapsed < 120 && !afterPrintFired) {
+      setTimeout(() => {
+        global.removeEventListener('afterprint', onAfter);
+        if (!afterPrintFired) {
+          showToast('このブラウザは直接印刷に非対応のようです。「PDFを保存 / 共有」をお使いください', 'info');
+        }
+      }, 450);
+    } else {
+      setTimeout(() => global.removeEventListener('afterprint', onAfter), 1000);
     }
   }
 
@@ -2139,11 +2234,13 @@
 
     const isHorizontal = !c.isCircle && (c.labelWidth >= c.labelHeight * 1.25);
     const sheetHtmlList = [];
+    const pdfPages = [];
 
     for (const grp of groups) {
       const pageCount = Math.ceil(grp.items.length / perPage);
       for (let p = 0; p < pageCount; p++) {
         const slice = grp.items.slice(p * perPage, (p + 1) * perPage);
+        const pdfCells = [];
         const cellsHtml = slice.map((item, idx) => {
           const col = idx % c.cols;
           const row = Math.floor(idx / c.cols);
@@ -2152,14 +2249,33 @@
           const v = prod && prod.variants && prod.variants[item.variantId];
           let content = '';
           if (isAlignmentTest) {
-            content = item.isSample
-              ? buildStickerInnerHtml(item.code, c, 'qr_id', {})
-              : `<span style="font-size:6pt;color:#999">${idx + 1}</span>`;
+            if (item.isSample) {
+              const lay = computeStickerLayout(item.code, c, 'qr_id', {});
+              content = buildStickerInnerHtml(item.code, c, 'qr_id', {});
+              pdfCells.push({
+                leftMm: left, topMm: top, widthMm: c.labelWidth, heightMm: c.labelHeight,
+                isCircle: Boolean(c.isCircle), isHorizontal: lay.isHorizontal,
+                qrCode: item.code, qrMm: lay.qrMm, lines: lay.lineSpecs
+              });
+            } else {
+              content = `<span style="font-size:6pt;color:#999">${idx + 1}</span>`;
+              pdfCells.push({
+                leftMm: left, topMm: top, widthMm: c.labelWidth, heightMm: c.labelHeight,
+                isCircle: Boolean(c.isCircle), alignTestNumber: idx + 1
+              });
+            }
           } else {
-            content = buildStickerInnerHtml(item.code, c, selectedStyleId, {
+            const cellOpts = {
               brandText,
               showVariantName: showVarName,
               variantName: v ? v.name : ''
+            };
+            const lay = computeStickerLayout(item.code, c, selectedStyleId, cellOpts);
+            content = buildStickerInnerHtml(item.code, c, selectedStyleId, cellOpts);
+            pdfCells.push({
+              leftMm: left, topMm: top, widthMm: c.labelWidth, heightMm: c.labelHeight,
+              isCircle: Boolean(c.isCircle), isHorizontal: lay.isHorizontal,
+              qrCode: item.code, qrMm: lay.qrMm, lines: lay.lineSpecs
             });
           }
           return `<div class="print-label-cell ${showBorder ? 'show-border' : ''} ${c.isCircle ? 'is-circle' : ''}"
@@ -2168,9 +2284,16 @@
           </div>`;
         }).join('');
 
+        const pageNumText = `${p + 1} / ${pageCount}`;
         const headerHtml = (c.pageHeight >= 100 && grp.header)
-          ? `<div class="print-sheet-header"><span>${escHtml(grp.header)}</span><span>${p + 1} / ${pageCount}</span></div>`
+          ? `<div class="print-sheet-header"><span>${escHtml(grp.header)}</span><span>${pageNumText}</span></div>`
           : '';
+
+        pdfPages.push({
+          headerText: (c.pageHeight >= 100 && grp.header) ? grp.header : '',
+          pageNumText,
+          cells: pdfCells
+        });
 
         sheetHtmlList.push(`<div class="print-sheet" style="width:${c.pageWidth}mm;height:${c.pageHeight}mm">
           ${headerHtml}
@@ -2178,6 +2301,15 @@
         </div>`);
       }
     }
+
+    lastPrintSheetSpec = {
+      tpl: { ...c },
+      pages: pdfPages,
+      showBorder,
+      filename: isAlignmentTest
+        ? `smilert_align_test_${c.id || 'custom'}_${todayStr()}.pdf`
+        : `smilert_qr_${todayStr()}.pdf`
+    };
 
     const printArea = document.getElementById('printArea');
     if (printArea) printArea.innerHTML = sheetHtmlList.join('');
@@ -2544,7 +2676,9 @@
     resetQrCalib,
     stepPrintPreviewPage,
     onPrintPreviewOffsetChange,
+    downloadPrintPdf,
     executeNativePrint,
+    getLastPrintPdfBlob: () => lastPrintPdfBlob,
     generateAndPrint,
     generateAndTepraCsv,
     printAlignmentTest,
