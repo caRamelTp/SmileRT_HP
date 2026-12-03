@@ -59,6 +59,17 @@
   let qrCalibOpen = false;
   let qrCalibRefMm = 50; // 50mm(定規5cm) | 85.6mm(ICカード・クレカ)
   let _qrResizeTimer = null;
+  let printPreviewState = { pageIndex: 0, totalPages: 0, isAlignmentTest: false, title: '', summary: '' };
+
+  function getEstimatedPxPerMm() {
+    try {
+      const coarse = global.matchMedia && global.matchMedia('(pointer: coarse)').matches;
+      const shortEdge = Math.min(global.innerWidth || 0, global.innerHeight || 0);
+      if (coarse && shortEdge > 0 && shortEdge <= 500) return 6.15; // スマホ標準密度の推定値 (約156 CSS dpi)
+      if (coarse && shortEdge > 500) return 5.20; // タブレット標準密度の推定値 (約132 CSS dpi)
+    } catch (_) { /* ignore */ }
+    return CSS_DEFAULT_PX_PER_MM; // PC標準 (96 CSS dpi)
+  }
 
   function loadCalibratedPxPerMm() {
     try {
@@ -1848,8 +1859,9 @@
     if (btnActual) btnActual.classList.toggle('active', qrPreviewMode === 'actual');
 
     const savedCalib = loadCalibratedPxPerMm();
+    const estimatedPx = getEstimatedPxPerMm();
     const pxPerMm = qrPreviewMode === 'actual'
-      ? (savedCalib || CSS_DEFAULT_PX_PER_MM)
+      ? (savedCalib || estimatedPx)
       : computeFitPxPerMm(c, wrap);
 
     const stickerOpts = {
@@ -1859,17 +1871,17 @@
     };
     const stageHtml = buildQrStageHtml(c, sampleCode, stickerOpts, pxPerMm);
 
-    const scaleRatioPct = Math.round((pxPerMm / (savedCalib || CSS_DEFAULT_PX_PER_MM)) * 100);
+    const scaleRatioPct = Math.round((pxPerMm / (savedCalib || estimatedPx)) * 100);
     const modeInfoHtml = qrPreviewMode === 'actual'
       ? `<div class="flex flex-wrap items-center justify-center gap-xs mt-xs">
-          <span class="m-tag ${savedCalib ? 'ok' : 'warn'} tnum">${savedCalib ? `実寸補正済 (${savedCalib.toFixed(2)} px/mm)` : '未補正（端末により誤差あり）'}</span>
+          <span class="m-tag ${savedCalib ? 'ok' : 'warn'} tnum">${savedCalib ? `実寸補正済 (${savedCalib.toFixed(2)} px/mm)` : `推定値 ${estimatedPx.toFixed(2)} px/mm（端末差あり）`}</span>
           <button type="button" class="btn btn-secondary btn-sm" style="height:26px;padding:0 10px;font-size:0.74rem" onclick="MerchApp.toggleQrCalib()">${qrCalibOpen ? '実寸合わせを閉じる' : '定規・カードで実寸を合わせる'}</button>
         </div>`
       : `<div class="qr-preview-note">1マス＝10mm方眼 · 1円玉（20mm）と同一比率で表示（目安 ${scaleRatioPct}%）。画面解像度によらず印刷時は常に正確なmm寸法で出力されます。</div>`;
 
     let calibHtml = '';
     if (qrPreviewMode === 'actual' && qrCalibOpen) {
-      const curPx = savedCalib || CSS_DEFAULT_PX_PER_MM;
+      const curPx = savedCalib || estimatedPx;
       const barPx = (qrCalibRefMm * curPx).toFixed(1);
       calibHtml = `<div class="qr-calib-panel" id="qrCalibPanel">
         <div class="flex flex-wrap items-center justify-between gap-xs">
@@ -1889,7 +1901,7 @@
         </div>
         <div class="qr-calib-controls">
           <button type="button" class="btn btn-secondary btn-sm" style="height:30px;padding:0 10px" onclick="MerchApp.nudgeQrCalib(-0.1)">-</button>
-          <input type="range" id="qrCalibSlider" min="2.0" max="8.5" step="0.02" value="${curPx.toFixed(2)}" oninput="MerchApp.setQrCalibPxPerMm(this.value)">
+          <input type="range" id="qrCalibSlider" min="2.0" max="8.5" step="0.01" value="${curPx.toFixed(2)}" oninput="MerchApp.setQrCalibPxPerMm(this.value)">
           <button type="button" class="btn btn-secondary btn-sm" style="height:30px;padding:0 10px" onclick="MerchApp.nudgeQrCalib(0.1)">+</button>
           <span class="tnum" id="qrCalibVal" style="font-size:0.74rem;font-weight:700;color:var(--m-ink-2);min-width:74px;text-align:right">${curPx.toFixed(2)} px/mm</span>
           <button type="button" class="btn btn-ghost btn-sm" style="height:30px;padding:0 8px;font-size:0.74rem" onclick="MerchApp.resetQrCalib()">標準に戻す</button>
@@ -1958,7 +1970,7 @@
   }
 
   function nudgeQrCalib(delta) {
-    const cur = loadCalibratedPxPerMm() || CSS_DEFAULT_PX_PER_MM;
+    const cur = loadCalibratedPxPerMm() || getEstimatedPxPerMm();
     setQrCalibPxPerMm(cur + delta);
   }
 
@@ -1966,6 +1978,128 @@
     saveCalibratedPxPerMm(null);
     showToast('実寸補正を標準値にリセットしました', 'info');
     renderQrPreview();
+  }
+
+  function openPrintPreviewModal({ title, summary, totalPages, isAlignmentTest = false }) {
+    printPreviewState = {
+      pageIndex: 0,
+      totalPages: Math.max(0, totalPages || 0),
+      isAlignmentTest: Boolean(isAlignmentTest),
+      title: title || '印刷シート確認',
+      summary: summary || ''
+    };
+    const titleEl = document.getElementById('printPreviewTitle');
+    const sumEl = document.getElementById('printPreviewSummary');
+    const offBar = document.getElementById('printPreviewOffsetBar');
+    if (titleEl) titleEl.textContent = printPreviewState.title;
+    if (sumEl) sumEl.textContent = printPreviewState.summary;
+    if (offBar) {
+      offBar.style.display = isAlignmentTest ? 'flex' : 'none';
+      if (isAlignmentTest) {
+        const ox = document.getElementById('ppOffX');
+        const oy = document.getElementById('ppOffY');
+        if (ox) ox.value = activeTplConfig.offsetX || 0;
+        if (oy) oy.value = activeTplConfig.offsetY || 0;
+      }
+    }
+    openModal('printPreviewModal');
+    renderPrintPreviewPage();
+    // モーダル表示トランジション後の実幅で念のためフィット再計算
+    requestAnimationFrame(() => renderPrintPreviewPage());
+  }
+
+  function renderPrintPreviewPage() {
+    const canvas = document.getElementById('printPreviewCanvas');
+    const printArea = document.getElementById('printArea');
+    if (!canvas || !printArea) return;
+    const sheets = printArea.querySelectorAll('.print-sheet');
+    const total = sheets.length;
+    printPreviewState.totalPages = total;
+
+    const pager = document.getElementById('printPreviewPager');
+    const ind = document.getElementById('printPageIndicator');
+    const prevBtn = document.getElementById('printPrevPageBtn');
+    const nextBtn = document.getElementById('printNextPageBtn');
+
+    if (total === 0) {
+      canvas.innerHTML = `<div class="text-small">表示できる印刷シートがありません</div>`;
+      if (pager) pager.style.display = 'none';
+      return;
+    }
+
+    const idx = Math.max(0, Math.min(total - 1, printPreviewState.pageIndex));
+    printPreviewState.pageIndex = idx;
+
+    if (pager) pager.style.display = total > 1 ? 'inline-flex' : 'none';
+    if (ind) ind.textContent = `${idx + 1} / ${total}`;
+    if (prevBtn) prevBtn.disabled = idx <= 0;
+    if (nextBtn) nextBtn.disabled = idx >= total - 1;
+
+    const c = activeTplConfig;
+    const sheetPxW = c.pageWidth * CSS_DEFAULT_PX_PER_MM;
+    const sheetPxH = c.pageHeight * CSS_DEFAULT_PX_PER_MM;
+    const availW = Math.max(220, (canvas.clientWidth || Math.min(global.innerWidth - 48, 680)) - 26);
+    const maxScale = c.pageWidth < 60 ? 3.2 : 1.0; // テプラ等の極小用紙は見やすく拡大、A4は最大100%
+    const scale = Math.min(maxScale, availW / sheetPxW);
+
+    const vpW = Math.max(40, Math.round(sheetPxW * scale));
+    const vpH = Math.max(40, Math.round(sheetPxH * scale));
+
+    const clone = sheets[idx].cloneNode(true);
+    clone.style.transform = `scale(${scale.toFixed(4)})`;
+
+    canvas.innerHTML = '';
+    const vp = document.createElement('div');
+    vp.className = 'print-sheet-viewport';
+    vp.style.width = `${vpW}px`;
+    vp.style.height = `${vpH}px`;
+    vp.appendChild(clone);
+    canvas.appendChild(vp);
+  }
+
+  function stepPrintPreviewPage(delta) {
+    printPreviewState.pageIndex += delta;
+    renderPrintPreviewPage();
+  }
+
+  function onPrintPreviewOffsetChange() {
+    const ox = parseFloat((document.getElementById('ppOffX') || {}).value);
+    const oy = parseFloat((document.getElementById('ppOffY') || {}).value);
+    activeTplConfig = {
+      ...activeTplConfig,
+      offsetX: isNaN(ox) ? 0 : ox,
+      offsetY: isNaN(oy) ? 0 : oy
+    };
+    const ftX = document.getElementById('ftOffX');
+    const ftY = document.getElementById('ftOffY');
+    if (ftX) ftX.value = activeTplConfig.offsetX;
+    if (ftY) ftY.value = activeTplConfig.offsetY;
+    if (printPreviewState.isAlignmentTest) {
+      const pages = renderPrintSheets([], null, true);
+      printPreviewState.summary = `${activeTplConfig.name}（${activeTplConfig.pageWidth}×${activeTplConfig.pageHeight}mm / 補正 X:${activeTplConfig.offsetX} Y:${activeTplConfig.offsetY}mm）`;
+      const sumEl = document.getElementById('printPreviewSummary');
+      if (sumEl) sumEl.textContent = printPreviewState.summary;
+      printPreviewState.totalPages = pages;
+      renderPrintPreviewPage();
+    }
+  }
+
+  function executeNativePrint() {
+    const ua = (navigator && navigator.userAgent) || '';
+    const isInApp = /\b(Line|FBAN|FBAV|Instagram|Twitter)\b/i.test(ua);
+    if (typeof global.print !== 'function') {
+      showToast('このブラウザは印刷機能に非対応です。Safari / Chrome で開いてお試しください', 'error');
+      return;
+    }
+    if (isInApp) {
+      showToast('アプリ内ブラウザでは印刷が開かない場合があります。開かない時はSafari/Chromeで開いてください', 'info');
+    }
+    // スマホSafari/Chromeのユーザージェスチャー制限を回避するため、クリック内で同期的に呼び出す
+    try {
+      global.print();
+    } catch (_) {
+      showToast('印刷ダイアログを開けませんでした。ブラウザの共有・印刷メニューをお試しください', 'error');
+    }
   }
 
   function renderPrintSheets(items, prod, isAlignmentTest = false) {
@@ -2065,7 +2199,12 @@
       const pages = renderPrintSheets(batch.codes, prod, false);
       showToast(`${batch.totalCount}枚のQRを発行しました（全${pages}ページ）`, 'success');
       renderSetupTab(true);
-      setTimeout(() => global.print(), 200);
+      openPrintPreviewModal({
+        title: '発行済みQRシート確認',
+        summary: `${prod.name} · ${batch.totalCount}枚（全${pages}ページ / ${activeTplConfig.name}）`,
+        totalPages: pages,
+        isAlignmentTest: false
+      });
     } catch (e) {
       showToast(e.message, 'error');
     }
@@ -2092,9 +2231,13 @@
   }
 
   function printAlignmentTest() {
-    renderPrintSheets([], null, true);
-    showToast('位置合わせテストを印刷します（QR未発行）', 'info');
-    setTimeout(() => global.print(), 150);
+    const pages = renderPrintSheets([], null, true);
+    openPrintPreviewModal({
+      title: '位置合わせテスト確認（発行なし）',
+      summary: `${activeTplConfig.name}（${activeTplConfig.pageWidth}×${activeTplConfig.pageHeight}mm / 補正 X:${activeTplConfig.offsetX || 0} Y:${activeTplConfig.offsetY || 0}mm）`,
+      totalPages: pages,
+      isAlignmentTest: true
+    });
   }
 
   function reprintBatch(batchId) {
@@ -2102,8 +2245,12 @@
     if (!batch) return;
     const prod = store.getState().products[batch.productId];
     const pages = renderPrintSheets(batch.codes || [], prod, false);
-    showToast(`バッチを再印刷します（${batch.totalCount}枚 / ${pages}ページ）`, 'info');
-    setTimeout(() => global.print(), 200);
+    openPrintPreviewModal({
+      title: '再印刷シート確認',
+      summary: `${prod ? prod.name : batch.productName} · ${batch.totalCount}枚（全${pages}ページ / ${activeTplConfig.name}）`,
+      totalPages: pages,
+      isAlignmentTest: false
+    });
   }
 
   function exportBatchTepra(batchId) {
@@ -2322,9 +2469,12 @@
   });
 
   global.addEventListener('resize', () => {
-    if (currentTab !== 'setup') return;
     if (_qrResizeTimer) clearTimeout(_qrResizeTimer);
-    _qrResizeTimer = setTimeout(() => renderQrPreview(), 120);
+    _qrResizeTimer = setTimeout(() => {
+      if (currentTab === 'setup') renderQrPreview();
+      const ppm = document.getElementById('printPreviewModal');
+      if (ppm && ppm.classList.contains('active')) renderPrintPreviewPage();
+    }, 120);
   });
 
   global.addEventListener('pagehide', () => {
@@ -2392,6 +2542,9 @@
     setQrCalibPxPerMm,
     nudgeQrCalib,
     resetQrCalib,
+    stepPrintPreviewPage,
+    onPrintPreviewOffsetChange,
+    executeNativePrint,
     generateAndPrint,
     generateAndTepraCsv,
     printAlignmentTest,
