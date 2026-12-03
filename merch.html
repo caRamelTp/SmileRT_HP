@@ -52,6 +52,7 @@
 
         .tnum { font-variant-numeric: tabular-nums; }
         .flex-wrap { flex-wrap: wrap; }
+        .justify-center { justify-content: center; }
         .m-ico {
             width: 15px; height: 15px; flex-shrink: 0;
             stroke: currentColor; fill: none; stroke-width: 1.75;
@@ -500,15 +501,98 @@
 
         .qr-preview-box {
             border: 1px solid var(--m-border); border-radius: 10px;
-            padding: 18px; background: var(--m-subtle); text-align: center; overflow-x: auto;
+            padding: 14px 16px; background: var(--m-subtle);
+            overflow-x: auto; max-width: 100%;
+        }
+        .qr-preview-head {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 8px; margin-bottom: 12px;
+        }
+        .qr-preview-modes {
+            display: inline-flex; gap: 3px; padding: 2px;
+            border-radius: 7px; background: var(--m-muted-bg); border: 1px solid var(--m-border);
+        }
+        .qr-preview-mode-btn {
+            border: none; background: transparent; color: var(--m-ink-2);
+            font-family: var(--font-sans); font-size: 0.72rem; font-weight: 600;
+            padding: 4px 9px; border-radius: 5px; cursor: pointer; white-space: nowrap;
+            transition: background 120ms ease, color 120ms ease;
+        }
+        .qr-preview-mode-btn.active {
+            background: var(--m-surface); color: var(--m-ink); box-shadow: var(--shadow-sm);
+        }
+        .qr-preview-stage {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+            gap: 16px 22px; padding: 14px 10px; border-radius: 8px;
+            border: 1px solid var(--m-border); background: var(--m-surface);
+            min-height: 112px; overflow-x: auto;
+        }
+        .qr-preview-stage.is-grid {
+            background-image:
+                linear-gradient(to right, var(--m-border) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--m-border) 1px, transparent 1px);
+            background-position: -1px -1px;
+        }
+        .qr-dim-wrap {
+            display: inline-flex; flex-direction: column; align-items: center; gap: 5px;
+            flex-shrink: 0;
+        }
+        .qr-dim-row {
+            display: inline-flex; align-items: center; gap: 6px;
+        }
+        .qr-dim-tag {
+            font-size: 0.68rem; font-weight: 600; color: var(--m-ink-3);
+            line-height: 1; white-space: nowrap;
         }
         .qr-sample-sticker {
-            display: inline-flex; align-items: center; justify-content: center; gap: 2mm;
+            display: inline-flex; align-items: center; justify-content: center;
             background: #fff; color: #111; border: 1px dashed #9ca3af;
-            overflow: hidden; padding: 1mm;
+            overflow: hidden; box-sizing: border-box; flex-shrink: 0;
+            -webkit-text-size-adjust: none; text-size-adjust: none;
         }
-        .qr-sample-sticker.is-circle { border-radius: 50%; flex-direction: column; gap: 0.5mm; }
+        .qr-sample-sticker.is-circle { border-radius: 50%; flex-direction: column; }
         .qr-sample-sticker svg { display: block; flex-shrink: 0; }
+        .print-label-meta {
+            font-family: var(--font-mono), monospace; color: #000; line-height: 1.15;
+            overflow: hidden; white-space: nowrap; min-width: 0; max-width: 100%;
+        }
+        .print-label-meta > div { overflow: hidden; text-overflow: ellipsis; }
+        .qr-coin-ref {
+            display: inline-flex; flex-direction: column; align-items: center; gap: 5px;
+            flex-shrink: 0;
+        }
+        .qr-coin-circle {
+            border-radius: 50%; border: 1.5px dashed var(--m-border-strong);
+            background: var(--m-subtle); color: var(--m-ink-3);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-size: 0.64rem; font-weight: 700; line-height: 1.15; text-align: center;
+            box-sizing: border-box; flex-shrink: 0;
+        }
+        .qr-calib-panel {
+            margin-top: 10px; padding: 12px; border-radius: 8px;
+            border: 1px solid var(--m-border); background: var(--m-surface);
+            text-align: left;
+        }
+        .qr-calib-bar-wrap {
+            overflow-x: auto; padding: 8px 0 4px;
+        }
+        .qr-calib-bar {
+            height: 36px; border-radius: 6px;
+            background: var(--m-accent-soft); border: 1.5px solid var(--m-accent);
+            color: var(--m-ink); font-size: 0.74rem; font-weight: 700;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 8px; box-sizing: border-box; white-space: nowrap;
+        }
+        .qr-calib-controls {
+            display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap;
+        }
+        .qr-calib-controls input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--m-accent); }
+        .qr-preview-foot {
+            margin-top: 8px; text-align: center;
+        }
+        .qr-preview-note {
+            font-size: 0.72rem; color: var(--m-ink-3); margin-top: 4px; line-height: 1.45;
+        }
 
         .variant-edit-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
         .variant-edit-table th {
@@ -1149,7 +1233,13 @@
                         </div>
 
                         <div class="qr-preview-box mb-md">
-                            <div class="m-label-xs" style="margin-bottom:10px">実寸プレビュー（1枚）</div>
+                            <div class="qr-preview-head">
+                                <div class="m-label-xs" style="margin:0">仕上がりプレビュー（1枚）</div>
+                                <div class="qr-preview-modes" role="group" aria-label="プレビュー表示モード">
+                                    <button type="button" class="qr-preview-mode-btn active" id="qrPrevModeFit" onclick="MerchApp.setQrPreviewMode('fit')">標準表示（1円玉比較）</button>
+                                    <button type="button" class="qr-preview-mode-btn" id="qrPrevModeActual" onclick="MerchApp.setQrPreviewMode('actual')">実寸 1:1</button>
+                                </div>
+                            </div>
                             <div id="qrSinglePreview"></div>
                         </div>
 

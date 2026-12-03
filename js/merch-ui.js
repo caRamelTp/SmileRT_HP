@@ -49,10 +49,31 @@
   };
 
   // QR print state
+  const QR_PX_PER_MM_KEY = 'smilert_merch_px_per_mm';
+  const CSS_DEFAULT_PX_PER_MM = 96 / 25.4;
   let selectedPaperTplId = 'aone_65';
   let activeTplConfig = { ...BUILTIN_QR_TEMPLATES[0] };
   let selectedStyleId = 'qr_id';
   let qrBatchCounts = {};
+  let qrPreviewMode = 'fit'; // 'fit' | 'actual'
+  let qrCalibOpen = false;
+  let qrCalibRefMm = 50; // 50mm(定規5cm) | 85.6mm(ICカード・クレカ)
+  let _qrResizeTimer = null;
+
+  function loadCalibratedPxPerMm() {
+    try {
+      const v = parseFloat(localStorage.getItem(QR_PX_PER_MM_KEY) || '');
+      if (!isNaN(v) && v >= 2.0 && v <= 10.0) return v;
+    } catch (_) { /* ignore */ }
+    return null;
+  }
+
+  function saveCalibratedPxPerMm(val) {
+    try {
+      if (val == null) localStorage.removeItem(QR_PX_PER_MM_KEY);
+      else localStorage.setItem(QR_PX_PER_MM_KEY, String(Number(val.toFixed(3))));
+    } catch (_) { /* ignore */ }
+  }
 
   // --- Toast（連続操作時に画面を塞がないよう最大2件に制限） ---
   function showToast(msg, type = 'info') {
@@ -1672,13 +1693,13 @@
       pageHeight: Math.min(500, Math.max(10, num('ftPageH', 297))),
       cols: Math.min(20, Math.max(1, Math.round(num('ftCols', 5)))),
       rows: Math.min(50, Math.max(1, Math.round(num('ftRows', 13)))),
-      labelWidth: Math.max(8, num('ftLabelW', 38.1)),
-      labelHeight: Math.max(8, num('ftLabelH', 21.2)),
+      labelWidth: Math.min(250, Math.max(8, num('ftLabelW', 38.1))),
+      labelHeight: Math.min(250, Math.max(8, num('ftLabelH', 21.2))),
       marginTop: Math.max(0, num('ftMarginT', 10.7)),
       marginLeft: Math.max(0, num('ftMarginL', 4.75)),
       gapX: Math.max(0, num('ftGapX', 2.54)),
       gapY: Math.max(0, num('ftGapY', 0)),
-      qrSize: Math.max(6, num('ftQrSize', 16)),
+      qrSize: Math.min(240, Math.max(6, num('ftQrSize', 16))),
       offsetX: num('ftOffX', 0),
       offsetY: num('ftOffY', 0),
       isCircle: Boolean(document.getElementById('ftIsCircle') && document.getElementById('ftIsCircle').checked)
@@ -1710,26 +1731,105 @@
   }
 
   function buildStickerInnerHtml(code, tpl, styleId, opts = {}) {
-    const maxQr = Math.max(6, Math.min(tpl.qrSize, tpl.labelWidth - 2, tpl.labelHeight - 2));
+    const pxPerMm = typeof opts.pxPerMm === 'number' && opts.pxPerMm > 0 ? opts.pxPerMm : null;
     const isHorizontal = !tpl.isCircle && (tpl.labelWidth >= tpl.labelHeight * 1.25);
     const hasText = styleId !== 'qr_only' || opts.showVariantName;
-    const qrMm = hasText && !isHorizontal ? Math.max(6, Math.min(maxQr, tpl.labelHeight - 5.5)) : maxQr;
-    const svg = generateQrSvg(code, 'M');
-    const qrHtml = `<div style="width:${qrMm}mm;height:${qrMm}mm;flex-shrink:0">${svg}</div>`;
 
-    if (!hasText) return qrHtml;
-
-    const lines = [];
+    // テキスト行数を把握して、丸型・縦型ラベルでQRや四隅がはみ出さないよう安全クランプ
+    const lineSpecs = [];
     if (styleId === 'qr_brand' && opts.brandText) {
-      lines.push(`<div style="font-weight:800;font-size:${tpl.labelHeight < 15 ? '5pt' : '6.5pt'}">${escHtml(opts.brandText)}</div>`);
+      lineSpecs.push({ text: opts.brandText, pt: tpl.labelHeight < 15 ? 5 : 6.5, weight: 800, ls: false });
     }
     if (opts.showVariantName && opts.variantName) {
-      lines.push(`<div style="font-weight:700;font-size:${tpl.labelHeight < 15 ? '4.8pt' : '6pt'}">${escHtml(opts.variantName)}</div>`);
+      lineSpecs.push({ text: opts.variantName, pt: tpl.labelHeight < 15 ? 4.8 : 6, weight: 700, ls: false });
     }
     if (styleId === 'qr_id' || styleId === 'qr_brand') {
-      lines.push(`<div style="font-size:${tpl.labelHeight < 15 ? '4.5pt' : '5.5pt'};letter-spacing:0.03em">${escHtml(code)}</div>`);
+      lineSpecs.push({ text: code, pt: tpl.labelHeight < 15 ? 4.5 : 5.5, weight: 400, ls: true });
     }
+
+    const ptToMm = 25.4 / 72;
+    const textBlockMm = lineSpecs.reduce((sum, l) => sum + l.pt * ptToMm * 1.25, 0);
+    let maxQr;
+    if (tpl.isCircle) {
+      const diameter = Math.min(tpl.labelWidth, tpl.labelHeight);
+      // 円に内接する最大正方形 (D * 0.68) ＋テキスト分の安全マージン
+      const inscribed = diameter * 0.68;
+      maxQr = Math.max(6, Math.min(tpl.qrSize, hasText ? Math.max(6, inscribed - textBlockMm * 0.85) : inscribed));
+    } else {
+      maxQr = Math.max(6, Math.min(tpl.qrSize, tpl.labelWidth - 2, tpl.labelHeight - 2));
+    }
+    const qrMm = (!tpl.isCircle && hasText && !isHorizontal)
+      ? Math.max(6, Math.min(maxQr, tpl.labelHeight - textBlockMm - 2.2))
+      : maxQr;
+
+    const svg = generateQrSvg(code, 'M');
+    const qrDim = pxPerMm
+      ? `${(qrMm * pxPerMm).toFixed(2)}px`
+      : `${qrMm.toFixed(2)}mm`;
+    const qrHtml = `<div style="width:${qrDim};height:${qrDim};flex-shrink:0">${svg}</div>`;
+
+    if (!hasText || lineSpecs.length === 0) return qrHtml;
+
+    const lines = lineSpecs.map(l => {
+      const fSize = pxPerMm
+        ? `${(l.pt * ptToMm * pxPerMm).toFixed(2)}px`
+        : `${l.pt}pt`;
+      const weightCss = l.weight !== 400 ? `font-weight:${l.weight};` : '';
+      const lsCss = l.ls ? 'letter-spacing:0.03em;' : '';
+      return `<div style="${weightCss}font-size:${fSize};${lsCss}">${escHtml(l.text)}</div>`;
+    });
     return `${qrHtml}<div class="print-label-meta" style="text-align:${isHorizontal ? 'left' : 'center'}">${lines.join('')}</div>`;
+  }
+
+  function computeFitPxPerMm(tpl, wrapEl) {
+    const availW = wrapEl && wrapEl.clientWidth > 0 ? wrapEl.clientWidth : Math.min(global.innerWidth - 56, 480);
+    // 1円玉比較や寸法表記を含めて全媒体で同じ比率・見やすいサイズに統一
+    const maxStickerW = Math.max(130, Math.min(250, availW - 44));
+    const maxStickerH = 148;
+    const baseScale = 4.6; // 標準表示の基本倍率（最小フォント制限回避＆くっきり視認可能）
+    let scale = baseScale;
+    if (tpl.labelWidth * scale > maxStickerW) scale = Math.min(scale, maxStickerW / tpl.labelWidth);
+    if (tpl.labelHeight * scale > maxStickerH) scale = Math.min(scale, maxStickerH / tpl.labelHeight);
+    const maxDim = Math.max(tpl.labelWidth, tpl.labelHeight);
+    if (maxDim * scale < 78) scale = Math.min(maxStickerW / tpl.labelWidth, maxStickerH / tpl.labelHeight, 78 / maxDim);
+    return Math.max(0.5, scale);
+  }
+
+  function buildQrStageHtml(c, sampleCode, opts, pxPerMm) {
+    const isHorizontal = !c.isCircle && (c.labelWidth >= c.labelHeight * 1.25);
+    const wPx = (c.labelWidth * pxPerMm).toFixed(2);
+    const hPx = (c.labelHeight * pxPerMm).toFixed(2);
+    const padPx = (0.8 * pxPerMm).toFixed(2);
+    const gapPx = ((isHorizontal ? 1.5 : 0.5) * pxPerMm).toFixed(2);
+    const gridPx = (10 * pxPerMm).toFixed(2);
+    const coinNum = 20 * pxPerMm;
+    const coinPx = coinNum.toFixed(2);
+    const coinInsideHtml = coinNum >= 48
+      ? `<span>1円玉</span><span>20mm</span>`
+      : (coinNum >= 28 ? `<span>20mm</span>` : '');
+    const coinCaption = coinNum >= 48 ? '比較ガイド' : '1円玉 (20mm)';
+
+    const inner = buildStickerInnerHtml(sampleCode, c, selectedStyleId, {
+      ...opts,
+      pxPerMm
+    });
+
+    return `<div class="qr-preview-stage is-grid" id="qrPreviewStage" style="background-size:${gridPx}px ${gridPx}px">
+      <div class="qr-dim-wrap">
+        <div class="qr-dim-tag tnum">幅 ${c.labelWidth} mm</div>
+        <div class="qr-dim-row">
+          <div class="qr-sample-sticker ${c.isCircle ? 'is-circle' : ''}"
+            style="width:${wPx}px;height:${hPx}px;padding:${padPx}px;flex-direction:${isHorizontal ? 'row' : 'column'};gap:${gapPx}px">
+            ${inner}
+          </div>
+          <div class="qr-dim-tag tnum" style="writing-mode:vertical-rl">${c.labelHeight} mm</div>
+        </div>
+      </div>
+      <div class="qr-coin-ref" title="実物サイズ比較用（1円玉＝直径20mm）">
+        <div class="qr-coin-circle tnum" style="width:${coinPx}px;height:${coinPx}px">${coinInsideHtml}</div>
+        <div class="qr-dim-tag tnum">${coinCaption}</div>
+      </div>
+    </div>`;
   }
 
   function renderQrPreview() {
@@ -1741,19 +1841,131 @@
     const showVarName = Boolean(prod && prod.type === 'normal' && document.getElementById('qrOptShowVariantName') && document.getElementById('qrOptShowVariantName').checked);
     const sampleCode = prod && prod.type === 'normal' ? 'SF7kM4xP' : 'SR7kM4xP';
     const c = activeTplConfig;
-    const isHorizontal = !c.isCircle && (c.labelWidth >= c.labelHeight * 1.25);
 
-    const inner = buildStickerInnerHtml(sampleCode, c, selectedStyleId, {
+    const btnFit = document.getElementById('qrPrevModeFit');
+    const btnActual = document.getElementById('qrPrevModeActual');
+    if (btnFit) btnFit.classList.toggle('active', qrPreviewMode === 'fit');
+    if (btnActual) btnActual.classList.toggle('active', qrPreviewMode === 'actual');
+
+    const savedCalib = loadCalibratedPxPerMm();
+    const pxPerMm = qrPreviewMode === 'actual'
+      ? (savedCalib || CSS_DEFAULT_PX_PER_MM)
+      : computeFitPxPerMm(c, wrap);
+
+    const stickerOpts = {
       brandText,
       showVariantName: showVarName,
       variantName: showVarName ? 'サイズ M' : ''
-    });
+    };
+    const stageHtml = buildQrStageHtml(c, sampleCode, stickerOpts, pxPerMm);
 
-    wrap.innerHTML = `<div class="qr-sample-sticker ${c.isCircle ? 'is-circle' : ''}"
-      style="width:${c.labelWidth}mm;height:${c.labelHeight}mm;flex-direction:${isHorizontal ? 'row' : 'column'};gap:${isHorizontal ? '1.8mm' : '0.6mm'}">
-      ${inner}
-    </div>
-    <div class="text-small tnum mt-xs">${c.labelWidth}×${c.labelHeight}mm · QR ${c.qrSize}mm · 1ページ ${c.cols * c.rows}面</div>`;
+    const scaleRatioPct = Math.round((pxPerMm / (savedCalib || CSS_DEFAULT_PX_PER_MM)) * 100);
+    const modeInfoHtml = qrPreviewMode === 'actual'
+      ? `<div class="flex flex-wrap items-center justify-center gap-xs mt-xs">
+          <span class="m-tag ${savedCalib ? 'ok' : 'warn'} tnum">${savedCalib ? `実寸補正済 (${savedCalib.toFixed(2)} px/mm)` : '未補正（端末により誤差あり）'}</span>
+          <button type="button" class="btn btn-secondary btn-sm" style="height:26px;padding:0 10px;font-size:0.74rem" onclick="MerchApp.toggleQrCalib()">${qrCalibOpen ? '実寸合わせを閉じる' : '定規・カードで実寸を合わせる'}</button>
+        </div>`
+      : `<div class="qr-preview-note">1マス＝10mm方眼 · 1円玉（20mm）と同一比率で表示（目安 ${scaleRatioPct}%）。画面解像度によらず印刷時は常に正確なmm寸法で出力されます。</div>`;
+
+    let calibHtml = '';
+    if (qrPreviewMode === 'actual' && qrCalibOpen) {
+      const curPx = savedCalib || CSS_DEFAULT_PX_PER_MM;
+      const barPx = (qrCalibRefMm * curPx).toFixed(1);
+      calibHtml = `<div class="qr-calib-panel" id="qrCalibPanel">
+        <div class="flex flex-wrap items-center justify-between gap-xs">
+          <span style="font-size:0.78rem;font-weight:700;color:var(--m-ink)">画面の実寸合わせ（この端末に保存）</span>
+          <div class="qr-preview-modes">
+            <button type="button" class="qr-preview-mode-btn ${qrCalibRefMm === 50 ? 'active' : ''}" onclick="MerchApp.setQrCalibRef(50)">定規 50mm</button>
+            <button type="button" class="qr-preview-mode-btn ${qrCalibRefMm === 85.6 ? 'active' : ''}" onclick="MerchApp.setQrCalibRef(85.6)">ICカード 85.6mm</button>
+          </div>
+        </div>
+        <div class="qr-preview-note" style="margin-top:4px">画面に${qrCalibRefMm === 50 ? '定規（5cm）' : '交通系ICカード・クレジットカードの横幅（85.6mm）'}を当て、下の枠がぴったり一致するよう調整してください。</div>
+        <div class="qr-calib-bar-wrap">
+          <div class="qr-calib-bar tnum" id="qrCalibBar" style="width:${barPx}px">
+            <span>|</span>
+            <span>${qrCalibRefMm} mm</span>
+            <span>|</span>
+          </div>
+        </div>
+        <div class="qr-calib-controls">
+          <button type="button" class="btn btn-secondary btn-sm" style="height:30px;padding:0 10px" onclick="MerchApp.nudgeQrCalib(-0.1)">-</button>
+          <input type="range" id="qrCalibSlider" min="2.0" max="8.5" step="0.02" value="${curPx.toFixed(2)}" oninput="MerchApp.setQrCalibPxPerMm(this.value)">
+          <button type="button" class="btn btn-secondary btn-sm" style="height:30px;padding:0 10px" onclick="MerchApp.nudgeQrCalib(0.1)">+</button>
+          <span class="tnum" id="qrCalibVal" style="font-size:0.74rem;font-weight:700;color:var(--m-ink-2);min-width:74px;text-align:right">${curPx.toFixed(2)} px/mm</span>
+          <button type="button" class="btn btn-ghost btn-sm" style="height:30px;padding:0 8px;font-size:0.74rem" onclick="MerchApp.resetQrCalib()">標準に戻す</button>
+        </div>
+      </div>`;
+    }
+
+    wrap.innerHTML = `${stageHtml}
+      <div class="qr-preview-foot">
+        <div class="text-small tnum">${c.labelWidth}×${c.labelHeight}mm · QR ${c.qrSize}mm · 1ページ ${c.cols * c.rows}面</div>
+        ${modeInfoHtml}
+      </div>
+      ${calibHtml}`;
+  }
+
+  function setQrPreviewMode(mode) {
+    qrPreviewMode = mode === 'actual' ? 'actual' : 'fit';
+    if (qrPreviewMode === 'actual' && !loadCalibratedPxPerMm()) {
+      qrCalibOpen = true; // 未補正で実寸モードを開いたら即調整UIを展開して分かりやすく
+    }
+    renderQrPreview();
+  }
+
+  function toggleQrCalib() {
+    qrCalibOpen = !qrCalibOpen;
+    renderQrPreview();
+  }
+
+  function setQrCalibRef(mm) {
+    qrCalibRefMm = Number(mm) === 85.6 ? 85.6 : 50;
+    renderQrPreview();
+  }
+
+  function setQrCalibPxPerMm(rawVal) {
+    const val = Math.min(8.5, Math.max(2.0, parseFloat(rawVal) || CSS_DEFAULT_PX_PER_MM));
+    saveCalibratedPxPerMm(val);
+    // スライダー操作が途切れないようDOMをインプレース更新
+    const bar = document.getElementById('qrCalibBar');
+    const valEl = document.getElementById('qrCalibVal');
+    const slider = document.getElementById('qrCalibSlider');
+    const stage = document.getElementById('qrPreviewStage');
+    if (bar) bar.style.width = `${(qrCalibRefMm * val).toFixed(1)}px`;
+    if (valEl) valEl.textContent = `${val.toFixed(2)} px/mm`;
+    if (slider && document.activeElement !== slider) slider.value = val.toFixed(2);
+    if (stage) {
+      const prodSel = document.getElementById('qrProductSelect');
+      const prod = prodSel ? store.getState().products[prodSel.value] : null;
+      const brandText = (document.getElementById('qrBrandText') && document.getElementById('qrBrandText').value) || 'SmileRT';
+      const showVarName = Boolean(prod && prod.type === 'normal' && document.getElementById('qrOptShowVariantName') && document.getElementById('qrOptShowVariantName').checked);
+      const sampleCode = prod && prod.type === 'normal' ? 'SF7kM4xP' : 'SR7kM4xP';
+      const tmp = document.createElement('div');
+      tmp.innerHTML = buildQrStageHtml(activeTplConfig, sampleCode, {
+        brandText,
+        showVariantName: showVarName,
+        variantName: showVarName ? 'サイズ M' : ''
+      }, val);
+      stage.replaceWith(tmp.firstElementChild);
+      const tag = document.querySelector('#qrSinglePreview .m-tag');
+      if (tag) {
+        tag.className = 'm-tag ok tnum';
+        tag.textContent = `実寸補正済 (${val.toFixed(2)} px/mm)`;
+      }
+    } else {
+      renderQrPreview();
+    }
+  }
+
+  function nudgeQrCalib(delta) {
+    const cur = loadCalibratedPxPerMm() || CSS_DEFAULT_PX_PER_MM;
+    setQrCalibPxPerMm(cur + delta);
+  }
+
+  function resetQrCalib() {
+    saveCalibratedPxPerMm(null);
+    showToast('実寸補正を標準値にリセットしました', 'info');
+    renderQrPreview();
   }
 
   function renderPrintSheets(items, prod, isAlignmentTest = false) {
@@ -2109,6 +2321,12 @@
     }
   });
 
+  global.addEventListener('resize', () => {
+    if (currentTab !== 'setup') return;
+    if (_qrResizeTimer) clearTimeout(_qrResizeTimer);
+    _qrResizeTimer = setTimeout(() => renderQrPreview(), 120);
+  });
+
   global.addEventListener('pagehide', () => {
     stopCamera(true);
     store.releaseDeviceHoldsSync(deviceId);
@@ -2168,6 +2386,12 @@
     saveCurrentAsCustomTemplate,
     deleteCustomTpl,
     renderQrPreview,
+    setQrPreviewMode,
+    toggleQrCalib,
+    setQrCalibRef,
+    setQrCalibPxPerMm,
+    nudgeQrCalib,
+    resetQrCalib,
     generateAndPrint,
     generateAndTepraCsv,
     printAlignmentTest,
