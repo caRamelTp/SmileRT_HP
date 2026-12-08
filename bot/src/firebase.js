@@ -162,6 +162,24 @@ async function markReminderSent(eventId, label) {
   await db.ref(`bot_reminders/${eventId}/${label}`).set(true);
 }
 
+/** Read / write an arbitrary value under bot_reminders/{eventId}/{key} (e.g. last sent time) */
+async function getReminderValue(eventId, key) {
+  const snapshot = await db.ref(`bot_reminders/${eventId}/${key}`).once('value');
+  return snapshot.val();
+}
+async function setReminderValue(eventId, key, value) {
+  await db.ref(`bot_reminders/${eventId}/${key}`).set(value);
+}
+
+/** Bot-wide metadata (migration flags etc.) */
+async function getMeta(key) {
+  const snapshot = await db.ref(`bot_meta/${key}`).once('value');
+  return snapshot.val();
+}
+async function setMeta(key, value) {
+  await db.ref(`bot_meta/${key}`).set(value);
+}
+
 // ─── Registration Message ID tracking ───
 
 /**
@@ -274,6 +292,10 @@ module.exports = {
   deleteMapping,
   isReminderSent,
   markReminderSent,
+  getReminderValue,
+  setReminderValue,
+  getMeta,
+  setMeta,
   setRegistrationMessageId,
   getRegistrationMessageId,
   generateId,
