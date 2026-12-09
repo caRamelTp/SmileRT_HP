@@ -89,8 +89,26 @@
             white-space: nowrap
         }
 
+        .tt-wrap tbody td[data-col="acoustic"] {
+            white-space: normal;
+            min-width: 105px;
+            max-width: 190px;
+        }
+
         .tt-wrap tbody tr:hover {
             background: var(--bg-card-hover)
+        }
+
+        .tt-wrap tbody tr.acoustic-row:hover {
+            background: rgba(95, 173, 142, 0.12)
+        }
+
+        .tt-wrap tbody tr.support-row:hover {
+            background: rgba(234, 115, 37, 0.14)
+        }
+
+        [data-theme="dark"] .tt-wrap tbody tr.support-row:hover {
+            background: rgba(251, 146, 60, 0.18)
         }
 
         .tt-wrap tbody tr.special-row {
@@ -541,7 +559,7 @@
             }
 
             .summary-bar .si,
-            .summary-bar .si span {
+            .summary-bar .si span:not(.badge) {
                 color: #333 !important;
                 -webkit-text-fill-color: #333 !important;
                 font-size: 7pt !important;
@@ -702,6 +720,47 @@
             .tt-wrap tbody tr.acoustic-row {
                 background: #f0fdf4 !important;
                 border-left: 2px solid #166534 !important;
+                print-color-adjust: exact !important;
+                -webkit-print-color-adjust: exact !important;
+            }
+
+            /* オケ＋サポート行 */
+            .tt-wrap tbody tr.support-row {
+                background: #fff7ed !important;
+                border-left: 2px solid #c2410c !important;
+                print-color-adjust: exact !important;
+                -webkit-print-color-adjust: exact !important;
+            }
+
+            /* 生演奏列：白黒印刷でも区別できるよう枠線＋色 */
+            .tt-wrap tbody td span.inst-badge {
+                font-size: 5.5pt !important;
+                padding: 0 3px !important;
+                font-weight: 700 !important;
+                background: #fff !important;
+            }
+
+            .tt-wrap tbody td span.inst-badge.badge-green {
+                color: #166534 !important;
+                -webkit-text-fill-color: #166534 !important;
+                border: 1px solid #166534 !important;
+            }
+
+            .tt-wrap tbody td span.inst-badge.badge-orange {
+                color: #c2410c !important;
+                -webkit-text-fill-color: #c2410c !important;
+                border: 1px dashed #c2410c !important;
+            }
+
+            .tt-wrap tbody td div.inst-detail,
+            .tt-wrap tbody td div.inst-player {
+                font-size: 5.5pt !important;
+                margin-top: 1px !important;
+            }
+
+            .tt-wrap tbody td div.inst-req {
+                font-size: 5pt !important;
+                margin-top: 1px !important;
             }
 
             /* 列グループ境界 */
@@ -748,6 +807,8 @@
                 color: #333 !important;
                 -webkit-text-fill-color: #333 !important;
                 background: #f0f0f0 !important;
+                print-color-adjust: exact !important;
+                -webkit-print-color-adjust: exact !important;
             }
 
             .badge-purple {
@@ -772,6 +833,13 @@
                 color: #92400e !important;
                 -webkit-text-fill-color: #92400e !important;
                 border-color: #92400e !important;
+            }
+
+            .badge-orange {
+                color: #c2410c !important;
+                -webkit-text-fill-color: #c2410c !important;
+                border-color: #c2410c !important;
+                border-style: dashed !important;
             }
 
             /* ===== カラースウォッチ ===== */
@@ -860,7 +928,7 @@
 
             .detail-card .song-item,
             .detail-card .song-item div,
-            .detail-card .song-item span,
+            .detail-card .song-item span:not(.badge),
             .detail-card .song-item strong {
                 color: #000 !important;
                 -webkit-text-fill-color: #000 !important;
@@ -992,7 +1060,7 @@
             { id: 'rehearsal', name: 'リハ時間' },
             { id: 'performer', name: '演者名' },
             { id: 'song', name: '曲名' },
-            { id: 'acoustic', name: '弾き語り' },
+            { id: 'acoustic', name: '生演奏（弾き語り・サポート）' },
             { id: 'prompt', name: 'プロンプト' },
             { id: 'sound', name: '音響' },
             { id: 'light', name: '照明' },
@@ -1130,12 +1198,17 @@
             const totalP = ev.performers.length;
             const totalS = ev.performers.reduce((s, p) => s + p.songs.length, 0);
             const totalD = ev.performers.reduce((s, p) => s + p.songs.reduce((a, song) => a + (song.duration || 0), 0), 0);
+            const allSongs = ev.performers.flatMap(p => p.songs || []);
+            const acousticN = allSongs.filter(song => normalizeSongType(song.type) === 'acoustic').length;
+            const supportN = allSongs.filter(song => normalizeSongType(song.type) === 'support').length;
             document.getElementById('summaryBar').innerHTML = `
         <div class="si">${escHtml(ev.date || '日付未定')}</div>
         ${ev.venue ? `<div class="si">${escHtml(ev.venue)}</div>` : ''}
         <div class="si">出演者 <strong>${totalP}</strong>人</div>
         <div class="si">全 <strong>${totalS}</strong>曲</div>
-        <div class="si">総尺 <strong>${formatDuration(totalD)}</strong></div>`;
+        <div class="si">総尺 <strong>${formatDuration(totalD)}</strong></div>
+        ${acousticN ? `<div class="si"><span class="badge badge-green" style="font-size:0.65rem">弾き語り</span> <strong>${acousticN}</strong>曲</div>` : ''}
+        ${supportN ? `<div class="si"><span class="badge badge-orange" style="font-size:0.65rem">オケ＋サポート</span> <strong>${supportN}</strong>曲</div>` : ''}`;
 
             renderTimetable(ev); renderDetailCards(ev);
         }
@@ -1157,7 +1230,7 @@
             let rehearsalCurrent = rehearsalStartStr ? parseTime(rehearsalStartStr) : null;
 
             wrap.innerHTML = `<table><thead><tr>
-        <th data-col="order">曲順</th><th data-col="time">時間</th>${rTh}<th data-col="performer">演者名</th><th data-col="song">曲名</th><th data-col="acoustic">弾き語り</th><th data-col="prompt" class="col-group-start">プロンプト</th>
+        <th data-col="order">曲順</th><th data-col="time">時間</th>${rTh}<th data-col="performer">演者名</th><th data-col="song">曲名</th><th data-col="acoustic">生演奏</th><th data-col="prompt" class="col-group-start">プロンプト</th>
         <th data-col="sound">音響</th><th data-col="light">照明</th><th data-col="cue">きっかけ</th><th data-col="request">運営への要望</th><th data-col="mic" class="col-group-start">マイク</th>
         <th data-col="duration" class="col-group-start">曲尺</th><th data-col="audio" class="col-group-start">完成音源</th><th data-col="audioCheck">音源確認</th><th data-col="haremuCheck">はれむぅ確認</th>
       </tr></thead><tbody>${timeline.map(t => {
@@ -1192,14 +1265,14 @@
                     </tr>`;
                 }
 
-                const acousticCol = t.type === 'acoustic' ? (t.equipment ? escHtml(t.equipment) : '✓') : '';
-                return `<tr class="${t.type === 'acoustic' ? 'acoustic-row' : ''}">
+                const acousticCol = songInstrumentCellHtml(t);
+                return `<tr class="${songTypeRowClass(t.type)}">
           <td data-col="order" style="text-align:center;font-size:0.78rem;color:var(--text-muted)">${t.order}</td>
           <td data-col="time" style="font-family:var(--font-mono);font-size:0.78rem;color:var(--accent-blue)">${t.timeRange}</td>
           ${rTd}
           <td data-col="performer"><span class="flex items-center gap-xs">${safeColor(t.cyalumeColor) ? `<span class="color-swatch" style="background:${escHtml(safeColor(t.cyalumeColor))};width:10px;height:10px"></span>` : ''}${escHtml(t.performerName)}</span></td>
           <td data-col="song">${escHtml(t.songTitle)}</td>
-          <td data-col="acoustic" style="text-align:center;font-size:0.78rem;color:var(--accent-green);font-weight:600">${acousticCol}</td>
+          <td data-col="acoustic" style="text-align:center">${acousticCol}</td>
           <td data-col="prompt" class="col-group-start" style="text-align:center">${escHtml(t.promptNumber)}</td>
           <td data-col="sound" style="font-size:0.78rem">${escHtml(t.soundNote)}</td>
           <td data-col="light" style="font-size:0.78rem">${escHtml(t.lightNote)}</td>
@@ -1247,10 +1320,10 @@
               <div style="flex:1;min-width:0">
                 <div class="flex items-center gap-xs" style="flex-wrap:wrap">
                   <strong style="font-size:0.9rem">${escHtml(s.title || '曲名未入力')}</strong>
-                  <span class="badge ${s.type === 'acoustic' ? 'badge-green' : 'badge-blue'}" style="font-size:0.6rem">${s.type === 'acoustic' ? '弾き語り' : 'オケ'}</span>
+                  <span class="badge ${songTypeBadgeClass(s.type)}" style="font-size:0.6rem">${songTypeLabel(s.type)}</span>
                   ${s.duration ? `<span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted)">${formatDuration(s.duration)}</span>` : ''}
                 </div>
-                ${s.type === 'acoustic' && s.equipment ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px">🎸 ${escHtml(s.equipment)}${s.equipmentRequest ? ` / 借りたい: ${escHtml(s.equipmentRequest)}` : ''}</div>` : ''}
+                ${songInstrumentDetailHtml(s) ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px">${songInstrumentDetailHtml(s)}</div>` : ''}
                 ${s.soundNote ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px">🔊 ${escHtml(s.soundNote)}</div>` : ''}
                 ${s.lightNote ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px">💡 ${escHtml(s.lightNote)}</div>` : ''}
                 ${s.cueNote ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px">🎬 ${escHtml(s.cueNote)}</div>` : ''}

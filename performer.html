@@ -440,7 +440,7 @@
           ${safeColor(p.cyalumeColor) ? `<span class="color-swatch" style="background:${escHtml(safeColor(p.cyalumeColor))}"></span>` : ''}
           <div style="flex:1;min-width:0">
             <div class="p-name">${escHtml(p.name || '未入力')}</div>
-            <div class="p-songs">${p.songs.length ? p.songs.map(s => escHtml(s.title || '曲名未入力')).join(' / ') : '曲なし'}</div>
+            <div class="p-songs">${p.songs.length ? p.songs.map(s => { const ic = songTypeInfo(s.type).icon; return (ic ? ic + ' ' : '') + escHtml(s.title || '曲名未入力'); }).join(' / ') : '曲なし'}</div>
             ${canEdit && partial ? `<span class="deadline-badge partial">${partial}</span>` : ''}
           </div>
           <span class="p-arrow">${canEdit ? '→' : '×'}</span>

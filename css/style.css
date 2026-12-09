@@ -479,6 +479,9 @@ h4 {
   background-position: right 12px center;
   padding-right: 2rem;
   cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 
 .form-select option,
@@ -496,6 +499,10 @@ select option {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-md);
+}
+
+.form-row > * {
+  min-width: 0;
 }
 
 .form-inline {
@@ -614,6 +621,7 @@ select option {
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .badge-pink {
@@ -644,6 +652,110 @@ select option {
 .badge-red {
   background: rgba(196, 92, 92, 0.12);
   color: var(--accent-red);
+}
+
+.badge-orange {
+  background: rgba(234, 115, 37, 0.13);
+  color: #c2410c;
+  border: 1px dashed rgba(194, 65, 12, 0.45);
+}
+
+/* 生演奏列（弾き語り / オケ＋サポート） */
+.inst-badge {
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+.inst-detail,
+.inst-player,
+.inst-req {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  margin-top: 2px;
+  font-weight: 600;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.inst-player,
+.inst-req {
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.inst-req {
+  font-size: 0.68rem;
+}
+
+/* 楽器クイック入力チップ */
+.inst-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.inst-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color-hover);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  line-height: 1.4;
+}
+
+.inst-chip:hover:not(:disabled) {
+  border-color: var(--accent-green);
+  color: var(--accent-green);
+}
+
+.inst-chip.active {
+  background: rgba(95, 173, 142, 0.16);
+  border-color: var(--accent-green);
+  color: var(--accent-green);
+}
+
+.instrument-box.support .inst-chip:hover:not(:disabled) {
+  border-color: #ea7325;
+  color: #c2410c;
+}
+
+.instrument-box.support .inst-chip.active {
+  background: rgba(234, 115, 37, 0.16);
+  border-color: #ea7325;
+  color: #c2410c;
+}
+
+.inst-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 入力フォーム：生演奏の補足ブロック */
+.instrument-box {
+  border-left: 3px solid var(--accent-green);
+  background: rgba(95, 173, 142, 0.06);
+  border-radius: var(--radius-sm, 6px);
+  padding: var(--space-sm, 8px) var(--space-md, 12px) 2px;
+  margin-bottom: var(--space-md, 12px);
+}
+
+.instrument-box.support {
+  border-left-color: #ea7325;
+  background: rgba(234, 115, 37, 0.06);
+}
+
+.instrument-box .form-hint {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-sm, 8px);
 }
 
 /* --- Modal --- */
@@ -973,15 +1085,24 @@ body.modal-open {
 
 .timetable-row.acoustic-row,
 .tt-wrap tbody tr.acoustic-row {
-  background: rgba(95, 173, 142, 0.05);
+  background: rgba(95, 173, 142, 0.06);
   border-left: 3px solid var(--accent-green);
 }
 
 /* Admin setlist table acoustic row */
 .setlist-wrap tr.acoustic-row,
 table tr.acoustic-row {
-  background: rgba(95, 173, 142, 0.05) !important;
+  background: rgba(95, 173, 142, 0.06);
   border-left: 3px solid var(--accent-green);
+}
+
+/* オケ＋サポート演奏の行 */
+.timetable-row.support-row,
+.tt-wrap tbody tr.support-row,
+.setlist-wrap tr.support-row,
+table tr.support-row {
+  background: rgba(234, 115, 37, 0.07);
+  border-left: 3px solid #ea7325;
 }
 
 /* --- Color Swatch --- */
@@ -1716,6 +1837,32 @@ table tr.acoustic-row {
 
 [data-theme="dark"] .modal-footer {
   background: var(--bg-secondary);
+}
+
+[data-theme="dark"] .badge-orange {
+  background: rgba(251, 146, 60, 0.18);
+  color: #fb923c;
+  border-color: rgba(251, 146, 60, 0.5);
+}
+
+[data-theme="dark"] .instrument-box.support {
+  border-left-color: #fb923c;
+  background: rgba(251, 146, 60, 0.09);
+}
+
+[data-theme="dark"] .instrument-box.support .inst-chip:hover:not(:disabled),
+[data-theme="dark"] .instrument-box.support .inst-chip.active {
+  border-color: #fb923c;
+  color: #fb923c;
+  background: rgba(251, 146, 60, 0.18);
+}
+
+[data-theme="dark"] .timetable-row.support-row,
+[data-theme="dark"] .tt-wrap tbody tr.support-row,
+[data-theme="dark"] .setlist-wrap tr.support-row,
+[data-theme="dark"] table tr.support-row {
+  background: rgba(251, 146, 60, 0.1);
+  border-left-color: #fb923c;
 }
 
 [data-theme="dark"] ::-webkit-scrollbar-thumb {

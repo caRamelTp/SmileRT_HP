@@ -242,6 +242,16 @@
             background: var(--bg-tertiary);
         }
 
+        .setlist-wrap tbody tr.acoustic-row td:first-child {
+            background: #f2f9f6;
+            border-left: 3px solid var(--accent-green);
+        }
+
+        .setlist-wrap tbody tr.support-row td:first-child {
+            background: #fef5ee;
+            border-left: 3px solid #ea7325;
+        }
+
         .setlist-wrap tbody tr.row-selected td:first-child {
             background: var(--bg-tertiary);
         }
@@ -365,7 +375,7 @@
 
         /* Row selection for swap */
         .setlist-wrap tbody tr.row-selected {
-            background: rgba(99, 102, 241, 0.15);
+            background: rgba(99, 102, 241, 0.15) !important;
             outline: 2px solid var(--accent-blue);
             outline-offset: -2px;
         }
@@ -583,7 +593,7 @@
 
         .detail-song-row {
             display: grid;
-            grid-template-columns: 28px 1fr 70px 70px 100px;
+            grid-template-columns: 28px 1fr 110px 65px 95px;
             gap: var(--space-sm);
             padding: var(--space-sm) var(--space-md);
             font-size: 0.8rem;
@@ -619,6 +629,14 @@
         .setlist-wrap thead th:first-child,
         .setlist-wrap tbody td:first-child {
             border-left: none;
+        }
+
+        .setlist-wrap tbody tr.acoustic-row td:first-child {
+            border-left: 3px solid var(--accent-green);
+        }
+
+        .setlist-wrap tbody tr.support-row td:first-child {
+            border-left: 3px solid #ea7325;
         }
 
         /* Thicker borders for column group separators */
@@ -817,6 +835,15 @@
         [data-theme="dark"] select.ie-select option {
             background: var(--bg-secondary);
             color: var(--text-primary);
+        }
+
+        [data-theme="dark"] .setlist-wrap tbody tr.acoustic-row td:first-child {
+            background: #17231f;
+        }
+
+        [data-theme="dark"] .setlist-wrap tbody tr.support-row td:first-child {
+            background: #271c15;
+            border-left-color: #fb923c;
         }
     </style>
 </head>
@@ -1251,7 +1278,7 @@
           ${safeColor(p.cyalumeColor) ? `<span class="color-swatch" style="background:${escHtml(safeColor(p.cyalumeColor))}"></span>` : ''}
           <div class="performer-info">
             <div class="performer-name">${escHtml(p.name) || '未入力'}</div>
-            <div class="performer-songs">${p.songs.length ? p.songs.map(s => escHtml(s.title || '曲名未入力')).join(' / ') : '曲なし'}${p.hoodie ? ` | ${escHtml(p.hoodie)}` : ''}</div>
+            <div class="performer-songs">${p.songs.length ? p.songs.map(s => { const ic = songTypeInfo(s.type).icon; return (ic ? ic + ' ' : '') + escHtml(s.title || '曲名未入力'); }).join(' / ') : '曲なし'}${p.hoodie ? ` | ${escHtml(p.hoodie)}` : ''}</div>
           </div>
           <div class="performer-actions">
             ${(!isSetlistOpen(ev) && ev.setlistDeadline) ? (() => {
@@ -1291,8 +1318,8 @@
               ${p.songs.map((s, si) => `
               <div class="detail-song-row">
                 <div style="text-align:center;color:var(--text-muted)">${si + 1}</div>
-                <div style="font-weight:600">${escHtml(s.title || '曲名未入力')}${(s.soundNote || s.lightNote || s.cueNote || s.requestNote || s.cue || s.remarks) ? `<div style="font-size:0.72rem;color:var(--text-secondary);font-weight:400;margin-top:2px;white-space:normal">${s.soundNote ? '🔊 ' + escHtml(s.soundNote) + ' ' : ''}${s.lightNote ? '💡 ' + escHtml(s.lightNote) + ' ' : ''}${s.cueNote ? '🎬 ' + escHtml(s.cueNote) + ' ' : ''}${s.requestNote ? '📋 ' + escHtml(s.requestNote) + ' ' : ''}${!s.soundNote && !s.lightNote && !s.cueNote && !s.requestNote && s.cue ? escHtml(s.cue) : ''}${s.remarks ? (s.soundNote || s.lightNote || s.cueNote || s.requestNote || s.cue ? ' / ' : '') + escHtml(s.remarks) : ''}</div>` : ''}${s.type === 'acoustic' && s.equipment ? `<div style="font-size:0.72rem;color:var(--text-secondary);font-weight:400;margin-top:2px">🎸 ${escHtml(s.equipment)}${s.equipmentRequest ? ' / 借りたい: ' + escHtml(s.equipmentRequest) : ''}</div>` : ''}</div>
-                <div><span class="badge ${s.type === 'acoustic' ? 'badge-green' : 'badge-blue'}" style="font-size:0.65rem">${s.type === 'acoustic' ? '弾き語り' : 'オケ'}</span></div>
+                <div style="font-weight:600">${escHtml(s.title || '曲名未入力')}${(s.soundNote || s.lightNote || s.cueNote || s.requestNote || s.cue || s.remarks) ? `<div style="font-size:0.72rem;color:var(--text-secondary);font-weight:400;margin-top:2px;white-space:normal">${s.soundNote ? '🔊 ' + escHtml(s.soundNote) + ' ' : ''}${s.lightNote ? '💡 ' + escHtml(s.lightNote) + ' ' : ''}${s.cueNote ? '🎬 ' + escHtml(s.cueNote) + ' ' : ''}${s.requestNote ? '📋 ' + escHtml(s.requestNote) + ' ' : ''}${!s.soundNote && !s.lightNote && !s.cueNote && !s.requestNote && s.cue ? escHtml(s.cue) : ''}${s.remarks ? (s.soundNote || s.lightNote || s.cueNote || s.requestNote || s.cue ? ' / ' : '') + escHtml(s.remarks) : ''}</div>` : ''}${songInstrumentDetailHtml(s) ? `<div style="font-size:0.72rem;color:var(--text-secondary);font-weight:400;margin-top:2px">${songInstrumentDetailHtml(s)}</div>` : ''}</div>
+                <div><span class="badge ${songTypeBadgeClass(s.type)}" style="font-size:0.65rem">${songTypeLabel(s.type)}</span></div>
                 <div style="font-family:var(--font-mono);font-size:0.78rem">${formatDuration(s.duration) || '—'}</div>
                 <div style="font-size:0.75rem">${s.completedAudio ? `<span class="${s.completedAudio === '完成済み' ? 'badge badge-green' : 'badge badge-yellow'}" style="font-size:0.6rem">${escHtml(s.completedAudio)}</span>` : '<span style="color:var(--text-muted)">未着</span>'}</div>
               </div>`).join('')}
@@ -1449,14 +1476,17 @@
             <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">曲名</label>
               <input type="text" class="form-input sf" data-f="title" data-i="${i}" value="${escHtml(s.title)}"></div>
             <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">種別</label>
-              <select class="form-select sf" data-f="type" data-i="${i}" onchange="onEditTypeChange(${i},this.value)"><option value="oke" ${s.type !== 'acoustic' ? 'selected' : ''}>オケ</option><option value="acoustic" ${s.type === 'acoustic' ? 'selected' : ''}>弾き語り</option></select></div>
+              <select class="form-select sf" data-f="type" data-i="${i}" onchange="onEditTypeChange(${i},this.value)">${songTypeOptionsHtml(s.type)}</select></div>
           </div>
-          ${s.type === 'acoustic' ? `<div class="form-row">
-            <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">🎸 使用楽器</label>
-              <input type="text" class="form-input sf" data-f="equipment" data-i="${i}" value="${escHtml(s.equipment || '')}" placeholder="例: アコギ、エレキ"></div>
-            <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">借りたい機材</label>
-              <input type="text" class="form-input sf" data-f="equipmentRequest" data-i="${i}" value="${escHtml(s.equipmentRequest || '')}" placeholder="任意"></div>
-          </div>` : ''}
+          ${songUsesInstrument(s.type) ? `<div class="instrument-box ${normalizeSongType(s.type) === 'support' ? 'support' : ''}"><div class="form-row">
+            <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">${normalizeSongType(s.type) === 'support' ? '🎹 サポート楽器' : '🎸 使用楽器'}</label>
+              <input type="text" class="form-input sf" data-f="equipment" data-i="${i}" value="${escHtml(s.equipment || '')}" placeholder="${normalizeSongType(s.type) === 'support' ? '例: エレキギター、エレキピアノ' : '例: アコギ、エレキギター、キーボード'}" oninput="syncEditInstChips(${i})">
+              <div id="editInstChips_${i}">${songInstrumentChipsHtml(s.type, s.equipment, i, 'toggleEditInst')}</div></div>
+            ${normalizeSongType(s.type) === 'support' ? `<div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">👤 サポート奏者</label>
+              <input type="text" class="form-input sf" data-f="supportPlayer" data-i="${i}" value="${escHtml(s.supportPlayer || '')}" placeholder="本人なら空欄"></div>` : ''}
+          </div>
+          <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">借りたい機材</label>
+            <input type="text" class="form-input sf" data-f="equipmentRequest" data-i="${i}" value="${escHtml(s.equipmentRequest || '')}" placeholder="${normalizeSongType(s.type) === 'support' ? '任意: ギターアンプ、キーボードスタンド、DI 等' : '任意: ギタースタンド等'}"></div></div>` : ''}
           <div class="form-row">
             <div class="form-group" style="margin-bottom:var(--space-sm)"><label class="form-label">曲尺</label>
               <input type="text" class="form-input sf" data-f="duration" data-i="${i}" value="${formatDuration(s.duration)}" placeholder="4:30"></div>
@@ -1506,11 +1536,25 @@
                 else p.songs[i][k] = f.value;
             });
             p.songs.forEach(s => {
-                if (s.type !== 'acoustic') {
-                    s.equipment = '';
-                    s.equipmentRequest = '';
-                }
+                cleanupSongTypeFields(s);
+                s.equipment = (s.equipment || '').trim();
+                s.supportPlayer = (s.supportPlayer || '').trim();
+                s.equipmentRequest = (s.equipmentRequest || '').trim();
             });
+        }
+        function toggleEditInst(i, name) {
+            const inp = document.querySelector(`#editSongList .sf[data-i="${i}"][data-f="equipment"]`);
+            if (!inp) return;
+            inp.value = toggleInstrumentValue(inp.value, name);
+            syncEditInstChips(i);
+        }
+        function syncEditInstChips(i) {
+            const box = document.getElementById(`editInstChips_${i}`);
+            const inp = document.querySelector(`#editSongList .sf[data-i="${i}"][data-f="equipment"]`);
+            const typeSel = document.querySelector(`#editSongList .sf[data-i="${i}"][data-f="type"]`);
+            if (box && inp && typeSel) {
+                box.innerHTML = songInstrumentChipsHtml(typeSel.value, inp.value, i, 'toggleEditInst');
+            }
         }
 
         function addSongToEdit() {
@@ -1531,11 +1575,8 @@
         function onEditTypeChange(songIdx, newType) {
             const p = db.getPerformer(currentEventId, editingPerformerId); if (!p || !p.songs[songIdx]) return;
             _collectModalFormData(p);
-            p.songs[songIdx].type = newType;
-            if (newType !== 'acoustic') {
-                p.songs[songIdx].equipment = '';
-                p.songs[songIdx].equipmentRequest = '';
-            }
+            p.songs[songIdx].type = normalizeSongType(newType);
+            cleanupSongTypeFields(p.songs[songIdx]);
             db.updatePerformer(currentEventId, p);
             renderEditSongs(p.songs);
         }
@@ -1568,7 +1609,7 @@
           <th style="width:95px">時間</th>
           <th style="width:110px">演者名</th>
           <th>曲名</th>
-          <th style="width:55px">弾き語り</th>
+          <th style="width:125px">生演奏</th>
           <th class="col-group-start" style="width:60px">プロンプト</th>
           <th style="width:120px">音響</th>
           <th style="width:120px">照明</th>
@@ -1586,15 +1627,15 @@
 
                 const micCls = 'ie-select mic-select';
                 const audioCls = 'ie-select audio-select' + (t.completedAudio === '完成済み' ? ' status-done' : t.completedAudio === '受け取り済み' ? ' status-received' : '');
-                const acousticCls = t.type === 'acoustic' ? ' acoustic-row' : '';
-                const acousticCol = t.type === 'acoustic' ? (t.equipment ? escHtml(t.equipment) : '✓') : '';
+                const acousticCls = songTypeRowClass(t.type) ? ' ' + songTypeRowClass(t.type) : '';
+                const acousticCol = songInstrumentCellHtml(t);
 
                 return `<tr class="${acousticCls}" data-row="${idx}" draggable="true" ondragstart="ttDS(event,${idx})" ondragover="ttDO(event)" ondrop="ttDP(event,${idx})" ondragend="ttDE(event)" ondragleave="ttDL(event)" onclick="toggleRowSelect(${idx},event)">
             <td style="text-align:center;color:var(--text-muted);font-size:0.78rem"><span class="tt-drag-handle" title="ドラッグで移動">⠿</span>${t.order}</td>
             <td style="font-family:var(--font-mono);font-size:0.78rem;color:var(--accent-blue)">${t.timeRange}</td>
             <td><div class="flex items-center gap-xs">${safeColor(t.cyalumeColor) ? `<span class="color-swatch" style="background:${escHtml(safeColor(t.cyalumeColor))};width:10px;height:10px"></span>` : ''}${escHtml(t.performerName)}</div></td>
             <td>${escHtml(t.songTitle)}</td>
-            <td style="text-align:center;font-size:0.78rem;color:var(--accent-green);font-weight:600">${acousticCol}</td>
+            <td style="text-align:center">${acousticCol}</td>
             <td class="col-group-start"><input class="ie ie-sm" value="${escHtml(t.promptNumber)}" onclick="event.stopPropagation()" onchange="usf(${jsArg(t.performerId)},${Number(t.songIndex)},'promptNumber',this.value)"></td>
             <td><textarea class="ie" rows="1" onclick="event.stopPropagation()" onchange="usf(${jsArg(t.performerId)},${Number(t.songIndex)},'soundNote',this.value)" style="resize:vertical;min-height:24px;overflow-y:hidden" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${escHtml(t.soundNote)}</textarea></td>
             <td><textarea class="ie" rows="1" onclick="event.stopPropagation()" onchange="usf(${jsArg(t.performerId)},${Number(t.songIndex)},'lightNote',this.value)" style="resize:vertical;min-height:24px;overflow-y:hidden" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${escHtml(t.lightNote)}</textarea></td>

@@ -100,7 +100,8 @@
         .preview-song {
             display: flex;
             align-items: center;
-            gap: var(--space-sm);
+            flex-wrap: wrap;
+            gap: var(--space-xs) var(--space-sm);
             padding: var(--space-sm) 0;
             border-bottom: 1px solid var(--border-color);
             font-size: 0.85rem;
@@ -498,8 +499,7 @@
           <div class="form-row">
             <div class="form-group"><label class="form-label">種別</label>
               <select class="form-select" data-song="${i}" data-field="type" onchange="onSI(this)">
-                <option value="oke" ${s.type !== 'acoustic' ? 'selected' : ''}>オケ</option>
-                <option value="acoustic" ${s.type === 'acoustic' ? 'selected' : ''}>弾き語り</option>
+                ${songTypeOptionsHtml(s.type)}
               </select></div>
             <div class="form-group"><label class="form-label">曲の尺</label>
               <input type="text" class="form-input" data-song="${i}" data-field="duration" value="${formatDuration(s.duration)}" placeholder="4:30" oninput="onSI(this)"></div>
@@ -508,12 +508,22 @@
                 ${[0,1,2,3,4,5,6,7,8].map(n => `<option value="${n}" ${(s.micCount ?? 1) === n ? 'selected' : ''}>${n}本</option>`).join('')}
               </select></div>
           </div>
-          ${s.type === 'acoustic' ? `
-          <div class="form-row">
-            <div class="form-group"><label class="form-label">🎸 使用楽器</label>
-              <input type="text" class="form-input" data-song="${i}" data-field="equipment" value="${escHtml(s.equipment || '')}" placeholder="例: アコギ、エレキ" oninput="onSI(this)"></div>
+          ${songUsesInstrument(s.type) ? `
+          <div class="instrument-box ${normalizeSongType(s.type) === 'support' ? 'support' : ''}">
+            <p class="form-hint">${normalizeSongType(s.type) === 'support'
+                ? '🎹 オケ音源を流しながら生楽器を演奏する場合の入力欄です。音響・転換の準備に使います（オケ音源は下の「音源アップロード」から提出してください）。'
+                : '🎸 弾き語りで使う楽器を入力してください。'}</p>
+            <div class="form-row">
+              <div class="form-group"><label class="form-label">${normalizeSongType(s.type) === 'support' ? '🎹 サポート楽器' : '🎸 使用楽器'}</label>
+                <input type="text" class="form-input" data-song="${i}" data-field="equipment" value="${escHtml(s.equipment || '')}" placeholder="${normalizeSongType(s.type) === 'support' ? '例: エレキギター、エレキピアノ' : '例: アコギ、エレキギター、キーボード'}" oninput="onSI(this)">
+                <div id="instChips_${i}">${songInstrumentChipsHtml(s.type, s.equipment, i, 'toggleInst')}</div>
+              </div>
+              ${normalizeSongType(s.type) === 'support' ? `
+              <div class="form-group"><label class="form-label">👤 サポート奏者</label>
+                <input type="text" class="form-input" data-song="${i}" data-field="supportPlayer" value="${escHtml(s.supportPlayer || '')}" placeholder="本人が弾く場合は空欄" oninput="onSI(this)"></div>` : ''}
+            </div>
             <div class="form-group"><label class="form-label">借りたい機材</label>
-              <input type="text" class="form-input" data-song="${i}" data-field="equipmentRequest" value="${escHtml(s.equipmentRequest || '')}" placeholder="任意: ギタースタンド等" oninput="onSI(this)"></div>
+              <input type="text" class="form-input" data-song="${i}" data-field="equipmentRequest" value="${escHtml(s.equipmentRequest || '')}" placeholder="${normalizeSongType(s.type) === 'support' ? '任意: ギターアンプ、キーボードスタンド、DI 等' : '任意: ギタースタンド等'}" oninput="onSI(this)"></div>
           </div>` : ''}
           <div class="form-group"><label class="form-label">音源アップロード</label>
             <div class="flex gap-md mb-sm">
@@ -541,13 +551,25 @@
             if (!songs[i]) return;
             songs[i][f] = f === 'duration' ? parseDuration(el.value) : f === 'micCount' ? parseInt(el.value) || 0 : el.value;
             if (f === 'type') {
-                if (el.value !== 'acoustic') {
-                    songs[i].equipment = '';
-                    songs[i].equipmentRequest = '';
-                }
+                // 編集中は誤操作で元に戻した際に消えないよう値を保持し、保存時にクリーンアップする
                 renderSongs();
+            } else if (f === 'equipment') {
+                syncInstChips(i);
             }
             updatePreview();
+        }
+        function toggleInst(i, name) {
+            if (document.getElementById('setlistFieldset').disabled) return;
+            if (!songs[i]) return;
+            songs[i].equipment = toggleInstrumentValue(songs[i].equipment, name);
+            const inp = document.querySelector(`[data-song="${i}"][data-field="equipment"]`);
+            if (inp) inp.value = songs[i].equipment;
+            syncInstChips(i);
+            updatePreview();
+        }
+        function syncInstChips(i) {
+            const box = document.getElementById(`instChips_${i}`);
+            if (box && songs[i]) box.innerHTML = songInstrumentChipsHtml(songs[i].type, songs[i].equipment, i, 'toggleInst');
         }
         function onAC(idx, v) {
             if (!songs[idx]) return;
@@ -566,7 +588,10 @@
             const name = document.getElementById('inputName').value || '未入力';
             document.getElementById('previewContent').innerHTML = `
         <p style="font-weight:600;margin-bottom:var(--space-sm)">${escHtml(name)}</p>
-        ${songs.filter(s => s.title).map((s, i) => `<div class="preview-song"><span class="num">${i + 1}</span><span style="flex:1">${escHtml(s.title)}</span><span class="badge ${s.type === 'acoustic' ? 'badge-green' : 'badge-blue'}" style="font-size:0.65rem">${s.type === 'acoustic' ? '弾き語り' : 'オケ'}</span>${(s.micCount || 0) > 0 ? `<span style="font-size:0.72rem;color:var(--text-muted)">🎤${s.micCount}</span>` : ''}${s.duration ? `<span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted)">${formatDuration(s.duration)}</span>` : ''}</div>`).join('') || '<p class="text-muted" style="font-size:0.85rem">曲を入力してください</p>'}`;
+        ${songs.filter(s => s.title && s.title.trim()).map((s, i) => {
+            const instDetail = songInstrumentDetailHtml(s);
+            return `<div class="preview-song"><span class="num">${i + 1}</span><span style="flex:1;min-width:120px">${escHtml(s.title.trim())}</span><span class="badge ${songTypeBadgeClass(s.type)}" style="font-size:0.65rem">${songTypeLabel(s.type)}</span>${(s.micCount || 0) > 0 ? `<span style="font-size:0.72rem;color:var(--text-muted)">🎤${s.micCount}</span>` : ''}${s.duration ? `<span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted)">${formatDuration(s.duration)}</span>` : ''}${instDetail ? `<div style="flex-basis:100%;padding-left:32px;font-size:0.75rem;color:var(--text-secondary)">${instDetail}</div>` : ''}</div>`;
+        }).join('') || '<p class="text-muted" style="font-size:0.85rem">曲を入力してください</p>'}`;
         }
 
         // プロフィール欄（プロフィール受付期限で管理）
@@ -597,13 +622,13 @@
                     songs[i][f] = el.value;
                 }
             });
-            // Clean up inactive/erased fields
+            // Clean up inactive/erased fields and trim instrument fields
             songs.forEach(s => {
                 if (s.audioStatus !== 'uploaded') s.audioUrl = '';
-                if (s.type !== 'acoustic') {
-                    s.equipment = '';
-                    s.equipmentRequest = '';
-                }
+                cleanupSongTypeFields(s);
+                s.equipment = (s.equipment || '').trim();
+                s.supportPlayer = (s.supportPlayer || '').trim();
+                s.equipmentRequest = (s.equipmentRequest || '').trim();
             });
             const validSongs = songs.filter(s => {
                 const hasTitle = Boolean(s.title && s.title.trim().length > 0);
@@ -613,6 +638,8 @@
                     (s.cueNote && s.cueNote.trim()) ||
                     (s.requestNote && s.requestNote.trim()) ||
                     (s.equipment && s.equipment.trim()) ||
+                    (s.supportPlayer && s.supportPlayer.trim()) ||
+                    (s.equipmentRequest && s.equipmentRequest.trim()) ||
                     (s.audioUrl && s.audioUrl.trim())
                 );
                 return hasTitle || hasNotes;

@@ -54,7 +54,7 @@ function _diffPerformer(oldP, newP) {
     const changes = [];
     const songNum = newSongIndex.get(ns.id);
     if ((os.title || '') !== (ns.title || '')) changes.push(`曲名: ${os.title || '(空)'} → ${ns.title || '(空)'}`);
-    if ((os.type || 'oke') !== (ns.type || 'oke')) changes.push(`種別 → ${ns.type === 'acoustic' ? '弾き語り' : 'オケ'}`);
+    if (normalizeSongType(os.type) !== normalizeSongType(ns.type)) changes.push(`種別 → ${songTypeLabel(ns.type)}`);
     if ((os.duration || 0) !== (ns.duration || 0)) changes.push(`曲尺 → ${formatDuration(ns.duration) || '(空)'}`);
     if ((os.audioStatus || 'none') !== (ns.audioStatus || 'none')) changes.push('音源ステータスを更新');
     if ((os.audioUrl || '') !== (ns.audioUrl || '')) changes.push('音源URLを更新');
@@ -63,7 +63,8 @@ function _diffPerformer(oldP, newP) {
     if ((os.lightNote || '') !== (ns.lightNote || '')) changes.push('照明メモを更新');
     if ((os.cueNote || '') !== (ns.cueNote || '')) changes.push('きっかけメモを更新');
     if ((os.equipment || '') !== (ns.equipment || '')) changes.push(`使用楽器 → ${ns.equipment || '(空)'}`);
-    if ((os.equipmentRequest || '') !== (ns.equipmentRequest || '')) changes.push('借りたい機材を更新');
+    if ((os.equipmentRequest || '') !== (ns.equipmentRequest || '')) changes.push(`借りたい機材 → ${ns.equipmentRequest || '(空)'}`);
+    if ((os.supportPlayer || '') !== (ns.supportPlayer || '')) changes.push(`サポート奏者 → ${ns.supportPlayer || '(空)'}`);
     if ((os.requestNote || '') !== (ns.requestNote || '')) changes.push('運営への要望を更新');
     if ((os.remarks || '') !== (ns.remarks || '')) changes.push('備考を更新');
     if ((os.completedAudio || '') !== (ns.completedAudio || '')) changes.push(`完成音源 → ${ns.completedAudio || '(空)'}`);
@@ -82,7 +83,15 @@ function _diffPerformer(oldP, newP) {
   for (const ns of newSongs) {
     if (oldSongMap.has(ns.id)) continue;
     const songNum = newSongIndex.get(ns.id);
-    const info = [ns.type === 'acoustic' ? '弾き語り' : 'オケ'];
+    const info = [songTypeLabel(ns.type)];
+    if (songUsesInstrument(ns.type)) {
+      const eq = (ns.equipment || '').trim();
+      const player = normalizeSongType(ns.type) === 'support' ? (ns.supportPlayer || '').trim() : '';
+      const req = (ns.equipmentRequest || '').trim();
+      if (eq) info.push(eq);
+      if (player) info.push(`奏者: ${player}`);
+      if (req) info.push(`借: ${req}`);
+    }
     if (ns.duration) info.push(formatDuration(ns.duration));
     sections.push(`[${songNum}曲目 / 新規追加] ${ns.title || '曲名未入力'} (${info.join(', ')})`);
   }
@@ -180,12 +189,134 @@ function parseTime(timeStr) {
   return d;
 }
 
+// --- Song Type (演奏形態) ---
+// 'oke'      : オケのみ
+// 'support'  : オケ＋サポート演奏（エレキギター・キーボード等の生楽器を併用）
+// 'acoustic' : 弾き語り
+const SONG_TYPES = {
+  oke:      { label: 'オケ',           short: 'オケ',     option: 'オケ',                              badge: 'badge-blue',   rowClass: '',             icon: '' },
+  support:  { label: 'オケ＋サポート', short: 'サポート', option: 'オケ＋サポート演奏（エレキ・キーボード等）', badge: 'badge-orange', rowClass: 'support-row',  icon: '🎹' },
+  acoustic: { label: '弾き語り',       short: '弾き語り', option: '弾き語り',                          badge: 'badge-green',  rowClass: 'acoustic-row', icon: '🎸' }
+};
+const SONG_TYPE_ORDER = ['oke', 'support', 'acoustic'];
+// よく使う楽器のクイック入力候補
+const SONG_INSTRUMENT_PRESETS = {
+  support:  ['エレキギター', 'エレキピアノ', 'キーボード', 'アコギ', 'ベース', 'カホン'],
+  acoustic: ['アコギ', 'エレキギター', 'キーボード', 'エレキピアノ', 'ピアノ']
+};
+
+function normalizeSongType(type) {
+  return Object.prototype.hasOwnProperty.call(SONG_TYPES, type) ? type : 'oke';
+}
+function songTypeInfo(type) { return SONG_TYPES[normalizeSongType(type)]; }
+function songTypeLabel(type) { return songTypeInfo(type).label; }
+function songTypeBadgeClass(type) { return songTypeInfo(type).badge; }
+function songTypeRowClass(type) { return songTypeInfo(type).rowClass; }
+// 生楽器（使用楽器・借りたい機材の入力）が必要な種別か
+function songUsesInstrument(type) {
+  const t = normalizeSongType(type);
+  return t === 'acoustic' || t === 'support';
+}
+// <select> 用の option HTML
+function songTypeOptionsHtml(selected) {
+  const cur = normalizeSongType(selected);
+  return SONG_TYPE_ORDER.map(k =>
+    `<option value="${k}" ${cur === k ? 'selected' : ''}>${escHtml(SONG_TYPES[k].option)}</option>`
+  ).join('');
+}
+// 種別変更・保存時に、種別に合わない入力値を消す（同一オブジェクトを書き換える）
+function cleanupSongTypeFields(song) {
+  if (!song) return song;
+  song.type = normalizeSongType(song.type);
+  if (!songUsesInstrument(song.type)) {
+    song.equipment = '';
+    song.equipmentRequest = '';
+  }
+  if (song.type !== 'support') song.supportPlayer = '';
+  return song;
+}
+// テキスト（CSV/フォーム回答）から種別を推定
+function parseSongTypeText(text) {
+  const s = String(text || '');
+  if (s.includes('弾き語り')) return 'acoustic';
+  if (/サポート|生演奏|生楽器|併用|生バンド|バンド編成|\bsupport\b/i.test(s)) return 'support';
+  return 'oke';
+}
+// 楽器リスト文字列を分割（、, / ／ に対応）
+function _splitInstrumentList(str) {
+  return String(str || '').split(/[、,\/／]+/).map(x => x.trim()).filter(Boolean);
+}
+// クイック選択チップで楽器をトグル追加・削除
+function toggleInstrumentValue(current, name) {
+  const list = _splitInstrumentList(current);
+  const idx = list.indexOf(name);
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(name);
+  return list.join('、');
+}
+// 楽器クイック入力チップの HTML（fnName は (songIdx, instrumentName) を受ける関数名）
+function songInstrumentChipsHtml(type, currentValue, songIdx, fnName) {
+  const presets = SONG_INSTRUMENT_PRESETS[normalizeSongType(type)];
+  if (!presets || !presets.length) return '';
+  const selected = new Set(_splitInstrumentList(currentValue));
+  return `<div class="inst-chips" aria-label="よく使う楽器のクイック入力">${presets.map(name => {
+    const active = selected.has(name);
+    return `<button type="button" class="inst-chip${active ? ' active' : ''}" onclick="${fnName}(${Number(songIdx)},${jsArg(name)})">${active ? '✓ ' : '+ '}${escHtml(name)}</button>`;
+  }).join('')}</div>`;
+}
+// タイムテーブルの「生演奏」列に出す文字列（プレーンテキスト）
+// 例: 弾き語り: アコギ / サポート: エレキギター（○○さん） / 借: アンプ
+function songInstrumentText(song) {
+  if (!song) return '';
+  const t = normalizeSongType(song.type);
+  if (!songUsesInstrument(t)) return '';
+  const eq = (song.equipment || '').trim();
+  const player = t === 'support' ? (song.supportPlayer || '').trim() : '';
+  const req = (song.equipmentRequest || '').trim();
+  let txt = t === 'acoustic'
+    ? (eq ? `弾き語り: ${eq}` : '弾き語り')
+    : (eq ? `サポート: ${eq}` : 'サポート');
+  if (player) txt += `（${player}）`;
+  if (req) txt += ` / 借: ${req}`;
+  return txt;
+}
+// 「生演奏」列のセル HTML（バッジ＋楽器名＋奏者＋借りたい機材）
+function songInstrumentCellHtml(song) {
+  if (!song || !songUsesInstrument(song.type)) return '';
+  const t = normalizeSongType(song.type);
+  const info = songTypeInfo(t);
+  const eq = (song.equipment || '').trim();
+  const player = t === 'support' ? (song.supportPlayer || '').trim() : '';
+  const req = (song.equipmentRequest || '').trim();
+  return `<span class="badge ${info.badge} inst-badge">${escHtml(info.short)}</span>` +
+    (eq ? `<div class="inst-detail">${info.icon} ${escHtml(eq)}</div>` : '') +
+    (player ? `<div class="inst-player">奏者: ${escHtml(player)}</div>` : '') +
+    (req ? `<div class="inst-req">借: ${escHtml(req)}</div>` : '');
+}
+// 詳細カード等で使う「🎸 楽器 / 奏者 / 借りたい機材」行（HTML、無ければ空文字）
+function songInstrumentDetailHtml(song) {
+  if (!song || !songUsesInstrument(song.type)) return '';
+  const t = normalizeSongType(song.type);
+  const info = songTypeInfo(t);
+  const eq = (song.equipment || '').trim();
+  const player = t === 'support' ? (song.supportPlayer || '').trim() : '';
+  const req = (song.equipmentRequest || '').trim();
+  const parts = [];
+  if (eq) parts.push(`${info.icon} ${escHtml(eq)}`);
+  if (player) parts.push(`奏者: ${escHtml(player)}`);
+  if (req) parts.push(`借りたい: ${escHtml(req)}`);
+  return parts.join(' / ');
+}
+
+// タイムテーブル書き出し（CSV / TSV / Excel用HTML）の共通ヘッダー
+const TIMETABLE_EXPORT_HEADERS = ['曲順', '時間', '演者名', '曲名', '種別', '生演奏', '曲尺', 'プロンプト', '音響', '照明', 'きっかけ', '運営への要望', 'マイク', '使用楽器', 'サポート奏者', '借りたい機材', '完成音源', '音源確認', 'はれむぅ確認'];
+
 // --- Data Models ---
 function createSong(overrides = {}) {
   return {
     id: generateId(),
     title: '',
-    type: 'oke',             // 'oke' | 'acoustic'
+    type: 'oke',             // 'oke' | 'support'（オケ＋サポート演奏） | 'acoustic'（弾き語り）
     duration: 0,              // seconds
     audioStatus: 'none',      // 'none' | 'uploaded' | 'confirmed'
     audioUrl: '',
@@ -197,8 +328,9 @@ function createSong(overrides = {}) {
     lightNote: '',            // 照明メモ
     cueNote: '',              // きっかけメモ
     requestNote: '',          // 運営への要望
-    equipment: '',            // 使用楽器（弾き語り時）
-    equipmentRequest: '',     // 借りたい機材（弾き語り時）
+    equipment: '',            // 使用楽器（弾き語り／サポート時）
+    equipmentRequest: '',     // 借りたい機材（弾き語り／サポート時）
+    supportPlayer: '',        // サポート奏者（サポート時・本人なら空欄）
     remarks: '',              // 備考・要望
     key: '',
     count: '',                // カウント
@@ -397,9 +529,10 @@ class SmileRTDatabase {
         if (s.cueNote === undefined) s.cueNote = '';
         if (s.equipment === undefined) s.equipment = '';
         if (s.equipmentRequest === undefined) s.equipmentRequest = '';
+        if (s.supportPlayer === undefined) s.supportPlayer = '';
         if (s.requestNote === undefined) s.requestNote = '';
-        // Migrate legacy type: cover/original → oke
-        if (s.type === 'cover' || s.type === 'original') s.type = 'oke';
+        // Migrate legacy type: cover/original → oke（未知の値もオケ扱い）
+        s.type = normalizeSongType(s.type);
       });
     });
     return e;
@@ -551,6 +684,7 @@ class SmileRTDatabase {
         cueNote: item.cueNote || '',
         equipment: item.equipment || '',
         equipmentRequest: item.equipmentRequest || '',
+        supportPlayer: item.supportPlayer || '',
         requestNote: item.requestNote || '',
         remarks: item.remarks || '',
         key: item.key || '',
@@ -723,7 +857,7 @@ class SmileRTDatabase {
     const event = this.getEvent(eventId);
     if (!event) return;
     const timeline = this.calculateTimetable(event);
-    const headers = ['曲順', '時間', '演者名', '曲名', '種別', '弾き語り', '曲尺', 'プロンプト', '音響', '照明', 'きっかけ', '運営への要望', 'マイク', '使用楽器', '借りたい機材', '完成音源', '音源確認', 'はれむぅ確認'];
+    const headers = TIMETABLE_EXPORT_HEADERS;
     const csvEsc = v => {
       const s = neutralizeCell(v || ''); // CSVインジェクション対策
       if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) return '"' + s.replace(/"/g, '""') + '"';
@@ -732,17 +866,17 @@ class SmileRTDatabase {
     const rows = [headers.map(csvEsc).join(',')];
     timeline.forEach(t => {
       if (t.slotType !== 'song') {
-        rows.push([csvEsc(t.songTitle || t.slotType), csvEsc(t.timeRange), ...Array(16).fill('')].join(','));
+        rows.push([csvEsc(t.songTitle || t.slotType), csvEsc(t.timeRange), ...Array(headers.length - 2).fill('')].join(','));
       } else {
-        const typeStr = t.type === 'acoustic' ? '弾き語り' : 'オケ';
-        const acousticCol = t.type === 'acoustic' ? (t.equipment || '✓') : '';
+        const typeStr = songTypeLabel(t.type);
+        const acousticCol = songInstrumentText(t);
         rows.push([
           csvEsc(t.order), csvEsc(t.timeRange), csvEsc(t.performerName), csvEsc(t.songTitle),
           csvEsc(typeStr), csvEsc(acousticCol), csvEsc(t.durationStr),
           csvEsc(t.promptNumber), csvEsc(t.soundNote), csvEsc(t.lightNote), csvEsc(t.cueNote),
           csvEsc(t.requestNote),
           csvEsc(t.micCount),
-          csvEsc(t.equipment), csvEsc(t.equipmentRequest),
+          csvEsc(t.equipment), csvEsc(t.supportPlayer), csvEsc(t.equipmentRequest),
           csvEsc(t.completedAudio),
           csvEsc(t.audioConfirmed ? '✓' : ''), csvEsc(t.audioConfirmedHaremu ? '✓' : '')
         ].join(','));
@@ -761,23 +895,23 @@ class SmileRTDatabase {
     const event = this.getEvent(eventId);
     if (!event) return '';
     const timeline = this.calculateTimetable(event);
-    const headers = ['曲順', '時間', '演者名', '曲名', '種別', '弾き語り', '曲尺', 'プロンプト', '音響', '照明', 'きっかけ', '運営への要望', 'マイク', '使用楽器', '借りたい機材', '完成音源', '音源確認', 'はれむぅ確認'];
+    const headers = TIMETABLE_EXPORT_HEADERS;
     const rows = [headers.join('\t')];
     // TSVインジェクション対策: タブ/改行を除去し、数式として解釈される先頭文字を無害化
     const tsvEsc = v => neutralizeCell(String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '));
     timeline.forEach(t => {
       if (t.slotType !== 'song') {
-        rows.push([t.songTitle || t.slotType, t.timeRange, ...Array(16).fill('')].map(tsvEsc).join('\t'));
+        rows.push([t.songTitle || t.slotType, t.timeRange, ...Array(headers.length - 2).fill('')].map(tsvEsc).join('\t'));
       } else {
-        const typeStr = t.type === 'acoustic' ? '弾き語り' : 'オケ';
-        const acousticCol = t.type === 'acoustic' ? (t.equipment || '✓') : '';
+        const typeStr = songTypeLabel(t.type);
+        const acousticCol = songInstrumentText(t);
         rows.push([
           t.order, t.timeRange, t.performerName, t.songTitle,
           typeStr, acousticCol, t.durationStr,
           t.promptNumber, t.soundNote, t.lightNote, t.cueNote,
           t.requestNote,
           t.micCount,
-          t.equipment, t.equipmentRequest,
+          t.equipment, t.supportPlayer, t.equipmentRequest,
           t.completedAudio,
           t.audioConfirmed ? '✓' : '', t.audioConfirmedHaremu ? '✓' : ''
         ].map(tsvEsc).join('\t'));
@@ -793,26 +927,28 @@ class SmileRTDatabase {
     const timeline = this.calculateTimetable(event);
     const thStyle = 'background:#f0f0f0;font-weight:bold;border:1px solid #ccc;padding:4px 8px;font-size:12px;text-align:center;';
     const tdStyle = 'border:1px solid #ddd;padding:4px 8px;font-size:12px;';
-    const headers = ['曲順', '時間', '演者名', '曲名', '種別', '弾き語り', '曲尺', 'プロンプト', '音響', '照明', 'きっかけ', '運営への要望', 'マイク', '使用楽器', '借りたい機材', '完成音源', '音源確認', 'はれむぅ確認'];
+    const headers = TIMETABLE_EXPORT_HEADERS;
     
     let html = `<table style="border-collapse:collapse;font-family:sans-serif;">`;
     html += `<thead><tr>${headers.map(h => `<th style="${thStyle}">${h}</th>`).join('')}</tr></thead><tbody>`;
     
     timeline.forEach(t => {
       if (t.slotType !== 'song') {
-        html += `<tr style="background:#fff8e1;"><td style="${tdStyle}font-weight:bold;color:#b8860b;" colspan="18">${escHtml(t.songTitle || t.slotType)}　${escHtml(t.timeRange)}　(${escHtml(t.durationStr)})</td></tr>`;
+        html += `<tr style="background:#fff8e1;"><td style="${tdStyle}font-weight:bold;color:#b8860b;" colspan="${headers.length}">${escHtml(t.songTitle || t.slotType)}　${escHtml(t.timeRange)}　(${escHtml(t.durationStr)})</td></tr>`;
       } else {
         const doneColor = t.completedAudio === '完成済み' ? 'color:#16a34a;font-weight:bold;' : t.completedAudio === '受け取り済み' ? 'color:#d97706;font-weight:bold;' : '';
-        const typeStr = t.type === 'acoustic' ? '弾き語り' : 'オケ';
-        const acousticBg = t.type === 'acoustic' ? 'background:#f0fdf4;' : '';
-        const acousticCol = t.type === 'acoustic' ? (t.equipment || '✓') : '';
+        const typeKey = normalizeSongType(t.type);
+        const typeStr = songTypeLabel(typeKey);
+        const acousticBg = typeKey === 'acoustic' ? 'background:#f0fdf4;' : typeKey === 'support' ? 'background:#fff7ed;' : '';
+        const typeColor = typeKey === 'acoustic' ? 'color:#166534;font-weight:bold;' : typeKey === 'support' ? 'color:#c2410c;font-weight:bold;' : '';
+        const acousticCol = songInstrumentText(t);
         html += `<tr style="${acousticBg}">
           <td style="${tdStyle}text-align:center;">${escHtml(t.order)}</td>
           <td style="${tdStyle}font-family:monospace;">${escHtml(t.timeRange)}</td>
           <td style="${tdStyle}">${escHtml(t.performerName)}</td>
           <td style="${tdStyle}font-weight:600;">${escHtml(t.songTitle)}</td>
-          <td style="${tdStyle}text-align:center;">${typeStr}</td>
-          <td style="${tdStyle}text-align:center;">${escHtml(acousticCol)}</td>
+          <td style="${tdStyle}text-align:center;${typeColor}">${escHtml(typeStr)}</td>
+          <td style="${tdStyle}text-align:center;${typeColor}">${escHtml(acousticCol)}</td>
           <td style="${tdStyle}text-align:center;font-family:monospace;">${escHtml(t.durationStr)}</td>
           <td style="${tdStyle}text-align:center;">${escHtml(t.promptNumber)}</td>
           <td style="${tdStyle}">${escHtml(t.soundNote)}</td>
@@ -821,6 +957,7 @@ class SmileRTDatabase {
           <td style="${tdStyle}">${escHtml(t.requestNote)}</td>
           <td style="${tdStyle}text-align:center;">${escHtml(t.micCount || 0)}</td>
           <td style="${tdStyle}">${escHtml(t.equipment)}</td>
+          <td style="${tdStyle}">${escHtml(t.supportPlayer)}</td>
           <td style="${tdStyle}">${escHtml(t.equipmentRequest)}</td>
           <td style="${tdStyle}text-align:center;${doneColor}">${escHtml(t.completedAudio)}</td>
           <td style="${tdStyle}text-align:center;">${t.audioConfirmed ? '✓' : ''}</td>
@@ -873,7 +1010,7 @@ class SmileRTDatabase {
 
           const song = createSong({
             title,
-            type: (row[i + 1] || '').includes('弾き語り') ? 'acoustic' : 'oke',
+            type: parseSongTypeText(row[i + 1]),
             duration: parseDuration(row[i + 2] || ''),
             audioStatus: (row[i + 3] || '').includes('あり') ? 'uploaded' : 'none',
             audioUrl: (row[i + 4] || '').trim(),
