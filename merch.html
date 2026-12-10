@@ -123,6 +123,14 @@
         .m-tag.ok { background: var(--m-ok-soft); color: var(--m-ok); }
         .m-tag.warn { background: var(--m-warn-soft); color: var(--m-warn); }
         .m-tag.err { background: var(--m-err-soft); color: var(--m-err); }
+        .m-tag.secret {
+            background: rgba(180, 122, 24, 0.14); color: #8c5a08;
+            border: 1px solid rgba(180, 122, 24, 0.28);
+        }
+        [data-theme="dark"] .m-tag.secret {
+            background: rgba(224, 176, 92, 0.16); color: #ecc272;
+            border-color: rgba(224, 176, 92, 0.34);
+        }
 
         /* --- コンテキストツールバー（開催回・担当レジ・同期） --- */
         .merch-topbar {
@@ -433,6 +441,70 @@
         .variant-stock-card.status-zero { border-color: rgba(184,66,66,0.45); background: var(--m-err-soft); }
         .variant-stock-card.status-neg { border-color: rgba(186,134,48,0.55); background: var(--m-warn-soft); }
         .variant-stock-card.status-low { border-color: rgba(186,134,48,0.4); }
+        .variant-stock-card.is-secret { border-left: 3px solid #b47a18; }
+        [data-theme="dark"] .variant-stock-card.is-secret { border-left-color: #e0b05c; }
+        .vsc-rate-chip {
+            font-size: 0.72rem; font-weight: 700; color: var(--m-ink-2);
+            background: var(--m-muted-bg); padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+        }
+        .vsc-rate-chip.secret {
+            background: rgba(180, 122, 24, 0.14); color: #8c5a08;
+        }
+        [data-theme="dark"] .vsc-rate-chip.secret {
+            background: rgba(224, 176, 92, 0.16); color: #ecc272;
+        }
+        .drop-rate-panel {
+            padding: 11px 13px; border-radius: 9px;
+            background: var(--m-subtle); border: 1px solid var(--m-border);
+            margin-bottom: 12px;
+        }
+        .drop-rate-head {
+            display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+            gap: 6px 12px; font-size: 0.82rem;
+        }
+        .drop-rate-main { font-weight: 700; color: var(--m-ink); }
+        .drop-rate-main strong { font-size: 0.96rem; color: #8c5a08; }
+        [data-theme="dark"] .drop-rate-main strong { color: #ecc272; }
+        .drop-rate-sub { font-size: 0.76rem; color: var(--m-ink-2); }
+        .drop-rate-bar {
+            display: flex; width: 100%; height: 6px; border-radius: 999px;
+            overflow: hidden; background: var(--m-muted-bg); margin-top: 8px;
+        }
+        .drop-rate-bar-normal { background: var(--m-accent); height: 100%; transition: width 180ms ease; }
+        .drop-rate-bar-secret { background: #c58a24; height: 100%; transition: width 180ms ease; }
+        [data-theme="dark"] .drop-rate-bar-secret { background: #e0b05c; }
+        .secret-target-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            padding: 10px 12px; border-radius: 9px;
+            background: rgba(180, 122, 24, 0.06); border: 1px solid rgba(180, 122, 24, 0.24);
+            margin-bottom: 14px;
+        }
+        [data-theme="dark"] .secret-target-bar {
+            background: rgba(224, 176, 92, 0.08); border-color: rgba(224, 176, 92, 0.28);
+        }
+        .secret-target-bar input[type="number"] {
+            width: 66px; height: 32px; padding: 0 6px; text-align: center; font-size: 0.85rem;
+        }
+        .secret-target-controls {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+        }
+        .secret-target-chips {
+            display: flex; align-items: center; gap: 4px;
+        }
+        .secret-target-preview {
+            font-size: 0.78rem; color: var(--m-ink-2); flex: 1 1 180px; min-width: 0;
+        }
+        .bulk-scope-select {
+            height: 32px; padding: 0 26px 0 8px; font-size: 0.8rem; width: auto; min-width: 0;
+        }
+        .secret-check-label {
+            display: inline-flex; align-items: center; gap: 5px;
+            font-size: 0.76rem; font-weight: 600; color: var(--m-ink-2);
+            cursor: pointer; white-space: nowrap; user-select: none;
+        }
+        .secret-rate-pill {
+            font-size: 0.74rem; color: var(--m-ink-2); white-space: nowrap;
+        }
         .vsc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
         .vsc-name { font-weight: 700; font-size: 0.88rem; display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--m-ink); }
         .vsc-nums {
@@ -673,6 +745,9 @@
         .variant-edit-table input[type="number"] {
             height: 32px; padding: 0 8px; font-size: 0.84rem;
         }
+        .variant-edit-table td.ve-name input { min-width: 110px; }
+        .variant-edit-table td.ve-stock input,
+        .variant-edit-table td.ve-price input { min-width: 68px; }
         .variant-edit-table input[type="color"] {
             width: 26px; height: 26px; border: 1px solid var(--m-border);
             border-radius: 6px; background: transparent; cursor: pointer; padding: 2px;
@@ -728,9 +803,7 @@
         @media (max-width: 860px) {
             .pos-grid { grid-template-columns: 1fr; }
             .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-        @media (max-width: 720px) {
-            /* 種類・サイズ編集テーブルをスマホで入力しやすい縦積みカード形式へ変換 */
+            /* 種類・サイズ編集テーブルをタブレット・スマホで入力しやすい縦積みカード形式へ変換 */
             .variant-edit-table,
             .variant-edit-table tbody { display: block; width: 100%; }
             .variant-edit-table thead { display: none; }
@@ -740,6 +813,7 @@
                 grid-template-areas:
                     "color name name del"
                     "stock stock price price"
+                    "secret secret secret secret"
                     "status status status status";
                 gap: 8px 6px;
                 align-items: center;
@@ -748,6 +822,12 @@
                 border: 1px solid var(--m-border);
                 border-radius: 9px;
                 background: var(--m-subtle);
+            }
+            .variant-edit-table tr.is-normal-row {
+                grid-template-areas:
+                    "color name name del"
+                    "stock stock price price"
+                    "status status status status";
             }
             .variant-edit-table tr:last-child { margin-bottom: 0; }
             .variant-edit-table td {
@@ -758,6 +838,11 @@
             .variant-edit-table td.ve-del { grid-area: del; text-align: right; }
             .variant-edit-table td.ve-stock { grid-area: stock; }
             .variant-edit-table td.ve-price { grid-area: price; }
+            .variant-edit-table td.ve-secret {
+                grid-area: secret;
+                display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                padding-top: 4px;
+            }
             .variant-edit-table td.ve-status {
                 grid-area: status;
                 padding-top: 6px;
@@ -776,7 +861,7 @@
             }
             .variant-edit-table input[type="text"],
             .variant-edit-table input[type="number"] {
-                width: 100%; height: 34px; background: var(--m-surface);
+                width: 100%; min-width: 0; height: 34px; background: var(--m-surface);
             }
             .variant-edit-table td.ve-del .btn { width: 32px; height: 32px; padding: 0; }
         }
@@ -844,6 +929,16 @@
             .bulk-bar input[type="number"] { width: 76px; }
             .bulk-bar-btns { width: 100%; }
             .bulk-bar-btns .btn { flex: 1; justify-content: center; }
+            .bulk-scope-select { flex: 1 1 130px; min-width: 120px; }
+            .secret-target-bar { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
+            .secret-target-controls { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+            .secret-target-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+            .secret-target-chips .cash-chip {
+                height: 32px; display: flex; align-items: center; justify-content: center; padding: 0;
+            }
+            .secret-target-bar input[type="number"] { width: 74px; }
+            .secret-target-preview { flex: none; }
+            .secret-target-bar > .btn { width: 100%; justify-content: center; }
             .variant-stock-grid { grid-template-columns: 1fr; }
 
             /* モバイル履歴テーブル（販売履歴・バッチ履歴・投入履歴）を横スクロール不要のカード行へ変換 */
@@ -1363,14 +1458,25 @@
                 <div id="newProdRandomOpts">
                     <div class="form-row">
                         <div class="form-group">
-                            <label class="form-label">種類数</label>
-                            <input type="number" class="form-input" id="newProdVarCount" value="15" min="1" max="100">
+                            <label class="form-label">通常の種類数</label>
+                            <input type="number" class="form-input" id="newProdVarCount" value="15" min="1" max="100" oninput="MerchApp.updateNewProdDropPreview()">
                         </div>
                         <div class="form-group">
-                            <label class="form-label">1種類あたりの初期枚数</label>
-                            <input type="number" class="form-input" id="newProdEachStock" value="100" min="0">
+                            <label class="form-label">通常1種あたりの初期枚数</label>
+                            <input type="number" class="form-input" id="newProdEachStock" value="100" min="0" oninput="MerchApp.updateNewProdDropPreview()">
                         </div>
                     </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">シークレット種類数（任意・0でなし）</label>
+                            <input type="number" class="form-input" id="newProdSecretCount" value="0" min="0" max="30" oninput="MerchApp.updateNewProdDropPreview()">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">シークレット1種あたりの初期枚数</label>
+                            <input type="number" class="form-input" id="newProdSecretStock" value="10" min="0" oninput="MerchApp.updateNewProdDropPreview()">
+                        </div>
+                    </div>
+                    <div class="drop-rate-panel tnum" id="newProdDropPreview" style="margin-bottom:4px;font-size:0.78rem;color:var(--m-ink-2)"></div>
                 </div>
                 <div id="newProdNormalOpts" style="display:none">
                     <div class="form-group">

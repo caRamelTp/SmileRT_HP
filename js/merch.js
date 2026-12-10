@@ -249,6 +249,24 @@
     return '¥' + n.toLocaleString('ja-JP');
   }
 
+  function formatPercent(pct) {
+    const n = Number(pct);
+    if (!isFinite(n) || n <= 0) return '0%';
+    if (n >= 100) return '100%';
+    const rounded = Math.round(n * 10) / 10;
+    return (Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)) + '%';
+  }
+
+  function formatOdds(odds) {
+    const n = Number(odds);
+    if (!isFinite(n) || n <= 0) return '-';
+    if (n < 10) {
+      const r = Math.round(n * 10) / 10;
+      return `約1/${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)}`;
+    }
+    return `約1/${Math.round(n)}`;
+  }
+
   function formatDateTime(ts) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -359,6 +377,7 @@
         if (p.type === 'random') {
           v.reserveStock = Number(v.reserveStock) || 0;
           v.boxStock = Number(v.boxStock) || 0;
+          v.isSecret = Boolean(v.isSecret);
         } else {
           v.stock = Number(v.stock) || 0;
         }
@@ -703,6 +722,171 @@
       return Number(product ? product.price : 0) || 0;
     }
 
+    // ランダム商品の排出率（箱内リアルタイム・発注総数設計・販売実績）を自動計算
+    getRandomDropStats(product) {
+      const vars = this.getVariants(product);
+      let normalTypeCount = 0;
+      let secretTypeCount = 0;
+      let boxNormal = 0;
+      let boxSecret = 0;
+      let totalNormal = 0;
+      let totalSecret = 0;
+      let reserveNormal = 0;
+      let reserveSecret = 0;
+      let soldNormal = 0;
+      let soldSecret = 0;
+
+      vars.forEach(v => {
+        const isSec = Boolean(v.isSecret);
+        const box = Math.max(0, Number(v.boxStock) || 0);
+        const tot = Math.max(0, Number(v.totalStock) || 0);
+        const res = Math.max(0, Number(v.reserveStock) || 0);
+        const sold = Math.max(0, Number(v.soldCount) || 0);
+        if (isSec) {
+          secretTypeCount++;
+          boxSecret += box;
+          totalSecret += tot;
+          reserveSecret += res;
+          soldSecret += sold;
+        } else {
+          normalTypeCount++;
+          boxNormal += box;
+          totalNormal += tot;
+          reserveNormal += res;
+          soldNormal += sold;
+        }
+      });
+
+      const boxTotal = boxNormal + boxSecret;
+      const totalAll = totalNormal + totalSecret;
+      const soldAll = soldNormal + soldSecret;
+      const byVariant = {};
+
+      vars.forEach(v => {
+        const box = Math.max(0, Number(v.boxStock) || 0);
+        const tot = Math.max(0, Number(v.totalStock) || 0);
+        const sold = Math.max(0, Number(v.soldCount) || 0);
+        byVariant[v.id] = {
+          isSecret: Boolean(v.isSecret),
+          boxPct: boxTotal > 0 ? (box / boxTotal) * 100 : 0,
+          totalPct: totalAll > 0 ? (tot / totalAll) * 100 : 0,
+          soldPct: soldAll > 0 ? (sold / soldAll) * 100 : 0,
+          boxOdds: box > 0 ? (boxTotal / box) : null,
+          totalOdds: tot > 0 ? (totalAll / tot) : null
+        };
+      });
+
+      return {
+        hasSecret: secretTypeCount > 0,
+        normalTypeCount,
+        secretTypeCount,
+        boxTotal,
+        boxNormal,
+        boxSecret,
+        boxSecretPct: boxTotal > 0 ? (boxSecret / boxTotal) * 100 : 0,
+        boxNormalPct: boxTotal > 0 ? (boxNormal / boxTotal) * 100 : 0,
+        boxSecretOdds: boxSecret > 0 ? (boxTotal / boxSecret) : null,
+        totalAll,
+        totalNormal,
+        totalSecret,
+        totalSecretPct: totalAll > 0 ? (totalSecret / totalAll) * 100 : 0,
+        totalNormalPct: totalAll > 0 ? (totalNormal / totalAll) * 100 : 0,
+        totalSecretOdds: totalSecret > 0 ? (totalAll / totalSecret) : null,
+        reserveNormal,
+        reserveSecret,
+        soldAll,
+        soldNormal,
+        soldSecret,
+        soldSecretPct: soldAll > 0 ? (soldSecret / soldAll) * 100 : 0,
+        byVariant
+      };
+    }
+
+    // 箱内の通常在庫数から、目標シークレット排出率(%)にするための追加投入プランを自動計算
+    calcSecretInjectPlan(product, rawTargetPct) {
+      const stats = this.getRandomDropStats(product);
+      if (!stats.hasSecret) {
+        return { ok: false, reason: 'no_secret', message: 'シークレット種類が設定されていません', plan: [], totalAdd: 0 };
+      }
+      const pct = Number(rawTargetPct);
+      if (!isFinite(pct) || pct <= 0 || pct >= 95) {
+        return { ok: false, reason: 'invalid_pct', message: '目標排出率は 0.1%〜94% の範囲で指定してください', plan: [], totalAdd: 0 };
+      }
+      if (stats.boxNormal <= 0) {
+        return { ok: false, reason: 'no_normal_in_box', message: '先に通常種類を箱へ投入してください', plan: [], totalAdd: 0 };
+      }
+
+      const p = pct / 100;
+      const desiredTotalSecret = Math.max(1, Math.round((p * stats.boxNormal) / (1 - p)));
+      const neededAdd = Math.max(0, desiredTotalSecret - stats.boxSecret);
+
+      if (neededAdd === 0) {
+        return {
+          ok: true,
+          alreadyReached: true,
+          targetPct: pct,
+          desiredTotalSecret,
+          neededAdd: 0,
+          totalAdd: 0,
+          shortage: 0,
+          projectedSecret: stats.boxSecret,
+          projectedTotal: stats.boxTotal,
+          projectedPct: stats.boxSecretPct,
+          projectedOdds: stats.boxSecretOdds,
+          plan: []
+        };
+      }
+
+      // 控え残数のあるシークレット種へ、箱在庫が少ない順で1枚ずつ均等配分
+      const secretVars = this.getVariants(product)
+        .filter(v => Boolean(v.isSecret))
+        .map(v => ({
+          variantId: v.id,
+          variantName: v.name,
+          currentBox: Math.max(0, Number(v.boxStock) || 0),
+          reserve: Math.max(0, Number(v.reserveStock) || 0),
+          addQty: 0
+        }));
+
+      let remaining = neededAdd;
+      while (remaining > 0) {
+        const candidates = secretVars
+          .filter(item => item.reserve - item.addQty > 0)
+          .sort((a, b) => (a.currentBox + a.addQty) - (b.currentBox + b.addQty));
+        if (candidates.length === 0) break;
+        candidates[0].addQty++;
+        remaining--;
+      }
+
+      const plan = secretVars
+        .filter(item => item.addQty > 0)
+        .map(item => ({
+          variantId: item.variantId,
+          variantName: item.variantName,
+          addQty: item.addQty,
+          currentBox: item.currentBox,
+          nextBox: item.currentBox + item.addQty
+        }));
+      const totalAdd = plan.reduce((s, it) => s + it.addQty, 0);
+      const projectedSecret = stats.boxSecret + totalAdd;
+      const projectedTotal = stats.boxNormal + projectedSecret;
+
+      return {
+        ok: true,
+        alreadyReached: false,
+        targetPct: pct,
+        desiredTotalSecret,
+        neededAdd,
+        totalAdd,
+        shortage: Math.max(0, neededAdd - totalAdd),
+        projectedSecret,
+        projectedTotal,
+        projectedPct: projectedTotal > 0 ? (projectedSecret / projectedTotal) * 100 : 0,
+        projectedOdds: projectedSecret > 0 ? (projectedTotal / projectedSecret) : null,
+        plan
+      };
+    }
+
     getAdminSessions() {
       return [...(this._adminEvents || [])];
     }
@@ -930,6 +1114,7 @@
             name: (v.name || `種類 ${String(idx + 1).padStart(2, '0')}`).trim(),
             color: v.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length],
             order: idx,
+            isSecret: Boolean(v.isSecret),
             priceOverride: v.priceOverride != null && v.priceOverride !== '' ? Number(v.priceOverride) : null,
             totalStock: total,
             reserveStock: total,
@@ -992,7 +1177,7 @@
       await this._updateMulti(updates);
     }
 
-    async addVariant(productId, { name, color, totalStock = 0, priceOverride = null }) {
+    async addVariant(productId, { name, color, totalStock = 0, priceOverride = null, isSecret = false }) {
       const prod = this._state.products[productId];
       if (!prod) throw new Error('商品が見つかりません');
       const existing = this.getVariants(prod);
@@ -1001,9 +1186,10 @@
       const variant = prod.type === 'random'
         ? {
           id: vid,
-          name: (name || `種類 ${existing.length + 1}`).trim(),
-          color: color || DEFAULT_COLORS[existing.length % DEFAULT_COLORS.length],
+          name: (name || (isSecret ? `シークレット ${existing.filter(x => x.isSecret).length + 1}` : `種類 ${existing.length + 1}`)).trim(),
+          color: color || (isSecret ? '#c9953c' : DEFAULT_COLORS[existing.length % DEFAULT_COLORS.length]),
           order: existing.length,
+          isSecret: Boolean(isSecret),
           priceOverride: priceOverride !== null && priceOverride !== '' ? Number(priceOverride) : null,
           totalStock: total,
           reserveStock: total,
@@ -1036,6 +1222,7 @@
           if (nm) next.name = nm;
         }
         if (patch.color !== undefined) next.color = patch.color;
+        if (patch.isSecret !== undefined && prod.type === 'random') next.isSecret = Boolean(patch.isSecret);
         if (patch.priceOverride !== undefined) {
           next.priceOverride = (patch.priceOverride === '' || patch.priceOverride === null) ? null : Math.max(0, Number(patch.priceOverride) || 0);
         }
@@ -1148,20 +1335,25 @@
       return { moved: actualMoved, variant: res.value };
     }
 
-    async bulkMoveToBox(productId, qtyEach, staffName, onlyZeroBox = false) {
+    async bulkMoveToBox(productId, qtyEach, staffName, onlyZeroBox = false, scope = 'all') {
       const amount = parseInt(qtyEach, 10);
       if (!amount || amount <= 0) return { totalMoved: 0, movedTypes: 0, partialTypes: 0, skippedTypes: 0 };
       const prod = this._state.products[productId];
       if (!prod || prod.type !== 'random') throw new Error('ランダム商品ではありません');
-      const variants = this.getVariants(prod);
+      const variants = this.getVariants(prod).filter(v => {
+        if (scope === 'normal') return !v.isSecret;
+        if (scope === 'secret') return Boolean(v.isSecret);
+        return true;
+      });
       let totalMoved = 0;
       let movedTypes = 0;
       let partialTypes = 0;
       let skippedTypes = 0;
+      const scopeLabel = scope === 'normal' ? '通常枠' : (scope === 'secret' ? 'シークレット枠' : '全種');
 
       for (const v of variants) {
         if (onlyZeroBox && (Number(v.boxStock) || 0) > 0) continue;
-        const r = await this.moveToBox(productId, v.id, amount, staffName, onlyZeroBox ? '0枚種類の一括補充' : '全種一括投入');
+        const r = await this.moveToBox(productId, v.id, amount, staffName, onlyZeroBox ? `0枚種類の一括補充(${scopeLabel})` : `${scopeLabel}一括投入`);
         if (r.moved > 0) {
           totalMoved += r.moved;
           movedTypes++;
@@ -1171,6 +1363,31 @@
         }
       }
       return { totalMoved, movedTypes, partialTypes, skippedTypes };
+    }
+
+    async applySecretTargetRate(productId, targetPct, staffName) {
+      const prod = this._state.products[productId];
+      if (!prod || prod.type !== 'random') throw new Error('ランダム商品ではありません');
+      const calc = this.calcSecretInjectPlan(prod, targetPct);
+      if (!calc.ok || calc.totalAdd <= 0) return { ...calc, totalMoved: 0, movedTypes: 0 };
+
+      let totalMoved = 0;
+      let movedTypes = 0;
+      for (const item of calc.plan) {
+        const r = await this.moveToBox(productId, item.variantId, item.addQty, staffName, `シークレット目標${formatPercent(calc.targetPct)}投入`);
+        if (r.moved > 0) {
+          totalMoved += r.moved;
+          movedTypes++;
+        }
+      }
+      const afterStats = this.getRandomDropStats(this._state.products[productId]);
+      return {
+        ...calc,
+        totalMoved,
+        movedTypes,
+        actualSecretPct: afterStats.boxSecretPct,
+        actualSecretOdds: afterStats.boxSecretOdds
+      };
     }
 
     async adjustNormalStock(productId, variantId, delta, staffName, note) {
@@ -1586,6 +1803,7 @@
           productType: prod.type,
           variantName: variant.name,
           variantColor: variant.color || '#7cb9cc',
+          isSecret: Boolean(variant.isSecret),
           price: this.getVariantPrice(prod, variant),
           qrCode: code,
           qrKind: qrRec.kind,
@@ -1646,6 +1864,7 @@
           productType: prod.type,
           variantName: variant.name,
           variantColor: variant.color || '#7cb9cc',
+          isSecret: Boolean(variant.isSecret),
           price: this.getVariantPrice(prod, variant),
           qrCode: null,
           qrKind: null,
@@ -1844,6 +2063,7 @@
           productType: prod.type,
           variantName: variant.name,
           variantColor: variant.color || '#7cb9cc',
+          isSecret: Boolean(variant.isSecret),
           price: this.getVariantPrice(prod, variant),
           qrCode: code,
           qrKind: qrRec.kind,
@@ -1876,6 +2096,7 @@
           productType: prod.type,
           variantName: variant.name,
           variantColor: variant.color || '#7cb9cc',
+          isSecret: Boolean(variant.isSecret),
           price: this.getVariantPrice(prod, variant),
           qrCode: null,
           qrKind: null,
@@ -2101,6 +2322,7 @@
           variantId: it.variantId,
           variantName: it.variant.name,
           variantColor: it.variant.color || '#7cb9cc',
+          isSecret: Boolean(it.variant.isSecret),
           price: it.price,
           receiptTotal: totalAmount,
           receivedCash: finalCash,
@@ -2323,6 +2545,7 @@
         variantId: variant.id,
         variantName: variant.name,
         variantColor: variant.color || '#7cb9cc',
+        isSecret: Boolean(variant.isSecret),
         price,
         staffName: staff,
         qrCode: code,
@@ -2409,6 +2632,7 @@
         variantId: variant.id,
         variantName: variant.name,
         variantColor: variant.color || '#7cb9cc',
+        isSecret: Boolean(variant.isSecret),
         price,
         staffName: staff,
         qrCode: null,
@@ -3008,6 +3232,8 @@
     QR_HOLD_TTL_MS,
     genId,
     formatYen,
+    formatPercent,
+    formatOdds,
     formatDateTime,
     formatTimeShort,
     todayStr,

@@ -10,7 +10,7 @@
     MerchStore, Feedback, BUILTIN_QR_TEMPLATES, QR_STYLE_TEMPLATES,
     MERCH_STAFF_KEY, MERCH_SESSION_KEY, MERCH_AUTH_KEY, ADMIN_AUTH_KEY,
     MERCH_AUTH_PASS, MERCH_AUTH_DURATION, MERCH_DEVICE_KEY,
-    genId, formatYen, formatDateTime, formatTimeShort, todayStr, escHtml, generateQrSvg, buildQrSheetPdf
+    genId, formatYen, formatPercent, formatOdds, formatDateTime, formatTimeShort, todayStr, escHtml, generateQrSvg, buildQrSheetPdf
   } = M;
 
   const store = new MerchStore();
@@ -63,6 +63,8 @@
   let lastPrintSheetSpec = null;
   let lastPrintPdfUrl = '';
   let lastPrintPdfBlob = null;
+  const secretTargetPctByProd = {}; // 商品ごとのシークレット目標排出率(%)
+  const bulkScopeByProd = {}; // 商品ごとの一括投入対象('normal' | 'all' | 'secret')
 
   function getEstimatedPxPerMm() {
     try {
@@ -351,7 +353,8 @@
 
       if (invalidReason) hasInvalid = true;
       total += latestPrice;
-      evaluated.push({ ...item, price: latestPrice, invalidReason });
+      const latestSecret = Boolean(variant ? variant.isSecret : item.isSecret);
+      evaluated.push({ ...item, price: latestPrice, isSecret: latestSecret, invalidReason });
     }
 
     return { evaluated, total, count: evaluated.length, hasInvalid };
@@ -391,6 +394,7 @@
               <div style="font-weight:600" class="truncate">
                 <span class="color-dot" style="background:${escHtml(it.variantColor || '#7cb9cc')}"></span>
                 ${escHtml(it.productName)} / ${escHtml(it.variantName)}
+                ${it.isSecret ? `<span class="m-tag secret" style="margin-left:5px">シークレット</span>` : ''}
                 ${it.invalidReason ? `<span class="m-tag err" style="margin-left:6px">${escHtml(it.invalidReason)}</span>` : ''}
               </div>
               <div class="text-small tnum" style="font-size:0.73rem">
@@ -834,8 +838,9 @@
           const remainText = info.product && info.variant
             ? (info.product.type === 'random' ? ` ／ 箱残り ${info.variant.boxStock}・控え ${info.variant.reserveStock}` : ` ／ 在庫 ${info.variant.stock}`)
             : '';
-          showScanHud('inspect', `中身確認 · ${stShort}`, vName, `${pName}${remainText}`, 1200);
-          setScanBanner('inspect', `[確認] ${pName} / ${vName}`, `ID: ${code} ｜ ${stDetail}${remainText}`, { pulse: true, countUp: true, badge: '中身確認' });
+          const secTag = (info.variant && info.variant.isSecret) ? ' [シークレット]' : '';
+          showScanHud('inspect', `中身確認 · ${stShort}${secTag}`, vName, `${pName}${remainText}`, 1200);
+          setScanBanner('inspect', `[確認] ${pName} / ${vName}${secTag}`, `ID: ${code} ｜ ${stDetail}${remainText}`, { pulse: true, countUp: true, badge: '中身確認' });
           if (activeHold) {
             const subEl = document.getElementById('scanResultSub');
             if (subEl) {
@@ -856,8 +861,9 @@
         renderPosTab();
         const { total, count } = evaluateCart();
         const stockLabel = res.product.type === 'random' ? `箱残り ${res.remainAfterCart}` : `在庫残り ${res.remainAfterCart}`;
-        showScanHud('ok', `カート追加（${count}点目）`, res.variant.name, `${formatYen(res.item.price)} · 合計 ${formatYen(total)}`, 900);
-        setScanBanner('ok', `${res.product.name} / ${res.variant.name}  ${formatYen(res.item.price)}`, `カートに追加（計${count}点・${formatYen(total)}） ｜ ${stockLabel} ｜ お預かり入力後に「会計を確定」`, { pulse: true, countUp: true, badge: 'カート追加' });
+        const secPrefix = (res.variant && res.variant.isSecret) ? ' · シークレット' : '';
+        showScanHud('ok', `カート追加（${count}点目${secPrefix}）`, res.variant.name, `${formatYen(res.item.price)} · 合計 ${formatYen(total)}`, 900);
+        setScanBanner('ok', `${res.product.name} / ${res.variant.name}${res.variant && res.variant.isSecret ? ' [シークレット]' : ''}  ${formatYen(res.item.price)}`, `カートに追加（計${count}点・${formatYen(total)}） ｜ ${stockLabel} ｜ お預かり入力後に「会計を確定」`, { pulse: true, countUp: true, badge: res.variant && res.variant.isSecret ? 'カート追加 · シークレット' : 'カート追加' });
       } else {
         Feedback.error();
         flashViewport('flash-err');
@@ -1039,10 +1045,11 @@
       const lowTh = prod.lowStockThreshold ?? 2;
 
       if (prod.type === 'random') {
-        const sumTotal = vars.reduce((a, v) => a + (v.totalStock || 0), 0);
-        const sumBox = vars.reduce((a, v) => a + (v.boxStock || 0), 0);
+        const stats = store.getRandomDropStats(prod);
+        const sumTotal = stats.totalAll;
+        const sumBox = stats.boxTotal;
         const sumReserve = vars.reduce((a, v) => a + (v.reserveStock || 0), 0);
-        const sumSold = vars.reduce((a, v) => a + (v.soldCount || 0), 0);
+        const sumSold = stats.soldAll;
         const zeroCount = vars.filter(v => (v.boxStock || 0) <= 0).length;
 
         const cards = vars.map(v => {
@@ -1050,24 +1057,31 @@
           const res = Number(v.reserveStock) || 0;
           const sold = Number(v.soldCount) || 0;
           const heldCnt = store.getVariantHoldStats(v, '').total;
-          let cardCls = '';
+          const vStat = stats.byVariant[v.id] || { boxPct: 0, totalPct: 0 };
+          let cardCls = v.isSecret ? 'is-secret' : '';
           let boxCls = 'box-ok';
           let badge = '';
           if (box < 0) {
-            cardCls = 'status-neg'; boxCls = 'box-neg';
+            cardCls += ' status-neg'; boxCls = 'box-neg';
             badge = `<span class="m-tag warn">投入漏れ</span>`;
           } else if (box === 0) {
-            cardCls = 'status-zero'; boxCls = 'box-zero';
+            cardCls += ' status-zero'; boxCls = 'box-zero';
             badge = `<span class="m-tag err">箱 0</span>`;
           } else if (box <= lowTh) {
-            cardCls = 'status-low'; boxCls = 'box-low';
+            cardCls += ' status-low'; boxCls = 'box-low';
             badge = `<span class="m-tag warn">残少</span>`;
           }
+          const secretBadge = v.isSecret ? `<span class="m-tag secret" style="height:19px;padding:0 6px;font-size:0.67rem">シークレット</span>` : '';
           const heldBadge = heldCnt > 0 ? `<span class="m-tag accent">会計中 ${heldCnt}</span>` : '';
-          return `<div class="variant-stock-card ${cardCls}">
+          const rateChip = `<span class="vsc-rate-chip ${v.isSecret ? 'secret' : ''} tnum" title="現在の箱内排出率（全体設計: ${formatPercent(vStat.totalPct)}）">排出 ${formatPercent(vStat.boxPct)}</span>`;
+          return `<div class="variant-stock-card ${cardCls.trim()}">
             <div class="vsc-head">
               <div class="vsc-name"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span><span class="truncate">${escHtml(v.name)}</span></div>
-              <div class="flex items-center gap-xs">${heldBadge}${badge}</div>
+              <div class="flex items-center gap-xs" style="flex-shrink:0">${heldBadge}${badge}</div>
+            </div>
+            <div class="flex items-center justify-between gap-xs flex-wrap" style="font-size:0.72rem;color:var(--m-ink-3)">
+              <div class="flex items-center gap-xs flex-wrap">${secretBadge}${rateChip}</div>
+              <span class="tnum">設計 ${formatPercent(vStat.totalPct)}</span>
             </div>
             <div class="vsc-nums tnum">
               <div class="vsc-num-box ${boxCls}"><div class="k">箱の中</div><div class="n">${box}</div></div>
@@ -1082,11 +1096,83 @@
           </div>`;
         }).join('');
 
+        // 箱内リアルタイム排出率パネル
+        let dropPanelHtml = '';
+        if (stats.hasSecret) {
+          const boxOddsStr = stats.boxSecretOdds ? ` · ${formatOdds(stats.boxSecretOdds)}` : '';
+          const totalOddsStr = stats.totalSecretOdds ? ` (${formatOdds(stats.totalSecretOdds)})` : '';
+          dropPanelHtml = `<div class="drop-rate-panel tnum">
+            <div class="drop-rate-head">
+              <span class="drop-rate-main">箱内シークレット排出率 <strong>${formatPercent(stats.boxSecretPct)}</strong> <span style="font-weight:600;color:var(--m-ink-2)">(${stats.boxSecret}/${stats.boxTotal}枚${boxOddsStr})</span></span>
+              <span class="drop-rate-sub">通常 ${formatPercent(stats.boxNormalPct)} (${stats.boxNormal}枚) ｜ 全体設計 ${formatPercent(stats.totalSecretPct)}${totalOddsStr}</span>
+            </div>
+            <div class="drop-rate-bar">
+              <div class="drop-rate-bar-normal" style="width:${stats.boxNormalPct.toFixed(2)}%"></div>
+              <div class="drop-rate-bar-secret" style="width:${stats.boxSecretPct.toFixed(2)}%"></div>
+            </div>
+          </div>`;
+        } else if (vars.length > 0) {
+          const pcts = vars.map(v => (stats.byVariant[v.id] ? stats.byVariant[v.id].boxPct : 0));
+          const minP = Math.min(...pcts);
+          const maxP = Math.max(...pcts);
+          const rangeText = sumBox > 0
+            ? (Math.abs(maxP - minP) < 0.05 ? `全${vars.length}種 均等 ${formatPercent(maxP)}` : `各種 ${formatPercent(minP)}〜${formatPercent(maxP)}`)
+            : '箱の中が0枚です';
+          dropPanelHtml = `<div class="drop-rate-panel tnum" style="padding:8px 12px">
+            <div class="drop-rate-head">
+              <span style="font-size:0.78rem;font-weight:600;color:var(--m-ink-2)">現在の箱内排出率：${rangeText}</span>
+              <span class="drop-rate-sub">シークレット枠は「商品・QR印刷」タブで設定できます</span>
+            </div>
+          </div>`;
+        }
+
+        // 一括投入の対象スコープ（シークレットがある場合は誤投入防止のためデフォルト「通常のみ」）
+        const curScope = bulkScopeByProd[prod.id] || (stats.hasSecret ? 'normal' : 'all');
+        const scopeSelectHtml = stats.hasSecret
+          ? `<select class="form-select bulk-scope-select" id="bulkScope_${escHtml(prod.id)}" onchange="MerchApp.onBulkScopeChange('${escHtml(prod.id)}', this.value)">
+              <option value="normal" ${curScope === 'normal' ? 'selected' : ''}>通常のみ</option>
+              <option value="all" ${curScope === 'all' ? 'selected' : ''}>全種（シークレット含）</option>
+              <option value="secret" ${curScope === 'secret' ? 'selected' : ''}>シークレットのみ</option>
+            </select>`
+          : '';
+        const bulkBtnLabel = stats.hasSecret
+          ? (curScope === 'normal' ? '通常種を一括投入' : (curScope === 'secret' ? 'シークレットを一括投入' : '全種を一括投入'))
+          : '全種を一括投入';
+
+        // シークレット目標排出率(%)から自動投入バー
+        let secretTargetHtml = '';
+        if (stats.hasSecret) {
+          const defaultPct = secretTargetPctByProd[prod.id] !== undefined
+            ? secretTargetPctByProd[prod.id]
+            : (stats.totalSecretPct > 0 && stats.totalSecretPct < 95 ? Number((Math.round(stats.totalSecretPct * 10) / 10).toFixed(1)) : 5);
+          secretTargetPctByProd[prod.id] = defaultPct;
+          const plan = store.calcSecretInjectPlan(prod, defaultPct);
+          const previewText = _formatSecretPlanPreview(plan);
+          const canApply = Boolean(plan.ok && plan.totalAdd > 0);
+          secretTargetHtml = `<div class="secret-target-bar">
+            <div class="secret-target-controls">
+              <div class="bulk-bar-group">
+                <span style="font-size:0.8rem;font-weight:700;color:var(--m-ink);white-space:nowrap">シークレット目標率</span>
+                <input type="number" class="form-input tnum" id="secretTargetPct_${escHtml(prod.id)}" value="${defaultPct}" min="0.1" max="94" step="0.5" inputmode="decimal" oninput="MerchApp.updateSecretTargetPreview('${escHtml(prod.id)}')">
+                <span style="font-size:0.8rem;font-weight:600;color:var(--m-ink-2)">%</span>
+              </div>
+              <div class="secret-target-chips">
+                <button type="button" class="cash-chip tnum" onclick="MerchApp.setSecretTargetPct('${escHtml(prod.id)}', 3)">3%</button>
+                <button type="button" class="cash-chip tnum" onclick="MerchApp.setSecretTargetPct('${escHtml(prod.id)}', 5)">5%</button>
+                <button type="button" class="cash-chip tnum" onclick="MerchApp.setSecretTargetPct('${escHtml(prod.id)}', 10)">10%</button>
+              </div>
+            </div>
+            <span class="secret-target-preview tnum" id="secretTargetPreview_${escHtml(prod.id)}">${escHtml(previewText)}</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="secretTargetApplyBtn_${escHtml(prod.id)}" onclick="MerchApp.injectSecretByTargetRate('${escHtml(prod.id)}')" ${canApply ? '' : 'disabled'}>目標%で投入</button>
+          </div>`;
+        }
+
         return `<div class="m-card mb-md">
           <div class="m-section-head">
             <div class="flex items-center gap-sm flex-wrap">
               <span class="m-section-title" style="font-size:1.05rem">${escHtml(prod.name)}</span>
               <span class="m-tag accent">ランダム</span>
+              ${stats.hasSecret ? `<span class="m-tag secret tnum">シークレット ${formatPercent(stats.boxSecretPct)}</span>` : ''}
               <span class="m-tag tnum">${formatYen(prod.price)}</span>
             </div>
             <span class="m-section-sub tnum">${vars.length}種 ／ 箱0枚: <strong style="color:${zeroCount > 0 ? 'var(--m-err)' : 'var(--m-ok)'}">${zeroCount}種</strong></span>
@@ -1097,18 +1183,23 @@
             <div class="mini-stat"><div class="lbl">販売済</div><div class="val ok">${sumSold}</div></div>
             <div class="mini-stat"><div class="lbl">発注総数</div><div class="val">${sumTotal}</div></div>
           </div>
+          ${dropPanelHtml}
           <div class="bulk-bar">
             <div class="bulk-bar-group">
-              <span style="font-size:0.82rem;font-weight:600;color:var(--m-ink-2)">箱へ一括投入</span>
-              <span style="font-size:0.8rem;color:var(--m-ink-3)">各種類</span>
+              <span style="font-size:0.82rem;font-weight:600;color:var(--m-ink-2);white-space:nowrap">箱へ一括投入</span>
+              ${scopeSelectHtml}
+            </div>
+            <div class="bulk-bar-group">
+              <span style="font-size:0.8rem;color:var(--m-ink-3);white-space:nowrap">各種</span>
               <input type="number" class="form-input tnum" id="bulkQty_${escHtml(prod.id)}" value="10" min="1" inputmode="numeric">
-              <span style="font-size:0.8rem;color:var(--m-ink-3)">枚</span>
+              <span style="font-size:0.8rem;color:var(--m-ink-3);white-space:nowrap">枚</span>
             </div>
             <div class="bulk-bar-btns">
-              <button class="btn btn-primary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', false)">全種を一括投入</button>
+              <button class="btn btn-primary btn-sm" id="bulkInjectBtn_${escHtml(prod.id)}" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', false)">${bulkBtnLabel}</button>
               <button class="btn btn-secondary btn-sm" onclick="MerchApp.bulkInject('${escHtml(prod.id)}', true)">箱0枚のみ補充</button>
             </div>
           </div>
+          ${secretTargetHtml}
           <div class="variant-stock-grid">${cards}</div>
         </div>`;
       } else {
@@ -1184,6 +1275,63 @@
     }
   }
 
+  function _formatSecretPlanPreview(plan) {
+    if (!plan || !plan.ok) return (plan && plan.message) || '目標排出率を入力してください';
+    if (plan.alreadyReached) {
+      return `現在すでに ${formatPercent(plan.projectedPct)}（目標以上）です`;
+    }
+    if (plan.totalAdd <= 0) {
+      return `シークレットの手元在庫が0枚です（必要 +${plan.neededAdd}枚）`;
+    }
+    const oddsStr = plan.projectedOdds ? ` · ${formatOdds(plan.projectedOdds)}` : '';
+    const shortStr = plan.shortage > 0 ? `（手元上限まで / 不足${plan.shortage}枚）` : '';
+    return `あと +${plan.totalAdd}枚投入 → ${formatPercent(plan.projectedPct)} (${plan.projectedSecret}/${plan.projectedTotal}枚${oddsStr})${shortStr}`;
+  }
+
+  function onBulkScopeChange(prodId, scope) {
+    bulkScopeByProd[prodId] = scope;
+    const btn = document.getElementById('bulkInjectBtn_' + prodId);
+    if (btn) {
+      btn.textContent = scope === 'normal' ? '通常種を一括投入' : (scope === 'secret' ? 'シークレットを一括投入' : '全種を一括投入');
+    }
+  }
+
+  function updateSecretTargetPreview(prodId) {
+    const prod = store.getState().products[prodId];
+    const input = document.getElementById('secretTargetPct_' + prodId);
+    const prevEl = document.getElementById('secretTargetPreview_' + prodId);
+    const btnEl = document.getElementById('secretTargetApplyBtn_' + prodId);
+    if (!prod || !input) return;
+    const pct = parseFloat(input.value);
+    secretTargetPctByProd[prodId] = isNaN(pct) ? '' : pct;
+    const plan = store.calcSecretInjectPlan(prod, pct);
+    if (prevEl) prevEl.textContent = _formatSecretPlanPreview(plan);
+    if (btnEl) btnEl.disabled = !(plan.ok && plan.totalAdd > 0);
+  }
+
+  function setSecretTargetPct(prodId, pct) {
+    const input = document.getElementById('secretTargetPct_' + prodId);
+    if (input) input.value = String(pct);
+    secretTargetPctByProd[prodId] = pct;
+    updateSecretTargetPreview(prodId);
+  }
+
+  async function injectSecretByTargetRate(prodId) {
+    const input = document.getElementById('secretTargetPct_' + prodId);
+    const pct = parseFloat(input ? input.value : String(secretTargetPctByProd[prodId] || 5));
+    const r = await store.applySecretTargetRate(prodId, pct, currentStaffName);
+    if (!r.ok) {
+      showToast(r.message || '投入できませんでした', 'error');
+      return;
+    }
+    if (r.totalMoved <= 0) {
+      showToast(_formatSecretPlanPreview(r), 'info');
+      return;
+    }
+    const oddsStr = r.actualSecretOdds ? ` (${formatOdds(r.actualSecretOdds)})` : '';
+    showToast(`シークレットを +${r.totalMoved}枚投入しました（現在 ${formatPercent(r.actualSecretPct)}${oddsStr}）`, 'success');
+  }
+
   async function bulkInject(prodId, onlyZeroBox) {
     const input = document.getElementById('bulkQty_' + prodId);
     const qty = parseInt(input ? input.value : '10', 10);
@@ -1191,9 +1339,11 @@
       showToast('1以上の枚数を入力してください', 'error');
       return;
     }
-    const r = await store.bulkMoveToBox(prodId, qty, currentStaffName, onlyZeroBox);
+    const scopeEl = document.getElementById('bulkScope_' + prodId);
+    const scope = scopeEl ? scopeEl.value : 'all';
+    const r = await store.bulkMoveToBox(prodId, qty, currentStaffName, onlyZeroBox, scope);
     if (r.totalMoved === 0) {
-      showToast(onlyZeroBox ? '補充対象の箱0枚種類がありませんでした' : '手元在庫が不足しています', 'info');
+      showToast(onlyZeroBox ? '補充対象の箱0枚種類がありませんでした' : '対象種類の手元在庫が不足しています', 'info');
     } else {
       const note = r.partialTypes > 0 ? `（${r.partialTypes}種は控え残数まで投入）` : '';
       showToast(`${r.movedTypes}種に計${r.totalMoved}枚投入しました${note}`, 'success');
@@ -1290,10 +1440,27 @@
       }
     }
 
+    const stateProducts = store.getState().products || {};
+    const isSaleSecret = (s) => {
+      const p = stateProducts[s.productId];
+      const v = p && p.variants && p.variants[s.variantId];
+      return Boolean((v && v.isSecret) || s.isSecret);
+    };
+
     const byVar = {};
+    let randomSoldTotal = 0;
+    let randomSecretSold = 0;
+    let hasSecretRandomInScope = false;
     validSales.forEach(s => {
+      const sec = isSaleSecret(s);
+      if (s.productType === 'random') {
+        randomSoldTotal++;
+        if (sec) randomSecretSold++;
+        const p = stateProducts[s.productId];
+        if (p && store.getVariants(p).some(v => v.isSecret)) hasSecretRandomInScope = true;
+      }
       const k = `${s.productId}::${s.variantId}`;
-      if (!byVar[k]) byVar[k] = { label: `${s.productName} / ${s.variantName}`, color: s.variantColor || '#7cb9cc', count: 0, amount: 0 };
+      if (!byVar[k]) byVar[k] = { label: `${s.productName} / ${s.variantName}`, color: s.variantColor || '#7cb9cc', isSecret: sec, count: 0, amount: 0 };
       byVar[k].count++;
       byVar[k].amount += Number(s.price) || 0;
     });
@@ -1304,11 +1471,19 @@
       if (varRows.length === 0) {
         varWrap.innerHTML = `<div class="text-small">売上データがありません</div>`;
       } else {
-        varWrap.innerHTML = varRows.slice(0, 25).map(r => `
+        const secretSummaryHtml = (hasSecretRandomInScope || randomSecretSold > 0) && randomSoldTotal > 0
+          ? `<div class="drop-rate-panel tnum" style="padding:8px 10px;margin-bottom:12px">
+              <div class="drop-rate-head">
+                <span class="drop-rate-main" style="font-size:0.78rem">シークレット排出実績 <strong>${formatPercent((randomSecretSold / randomSoldTotal) * 100)}</strong></span>
+                <span class="drop-rate-sub">${randomSecretSold} / ${randomSoldTotal}点${randomSecretSold > 0 ? ` (${formatOdds(randomSoldTotal / randomSecretSold)})` : ''}</span>
+              </div>
+            </div>`
+          : '';
+        varWrap.innerHTML = secretSummaryHtml + varRows.slice(0, 25).map(r => `
           <div style="margin-bottom:10px">
-            <div class="flex justify-between" style="font-size:0.83rem">
-              <span class="truncate"><span class="color-dot" style="background:${escHtml(r.color)}"></span> ${escHtml(r.label)}</span>
-              <span class="tnum" style="white-space:nowrap;margin-left:8px"><strong>${r.count}点</strong> · ${formatYen(r.amount)}</span>
+            <div class="flex justify-between items-center" style="font-size:0.83rem;gap:6px">
+              <span class="flex items-center gap-xs" style="min-width:0;flex:1"><span class="color-dot" style="background:${escHtml(r.color)}"></span><span class="truncate">${escHtml(r.label)}</span>${r.isSecret ? `<span class="m-tag secret" style="height:18px;padding:0 6px;font-size:0.66rem;flex-shrink:0">シークレット</span>` : ''}</span>
+              <span class="tnum" style="white-space:nowrap;flex-shrink:0"><strong>${r.count}点</strong> · ${formatYen(r.amount)}</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${Math.round((r.count / maxCnt) * 100)}%;background:${escHtml(r.color)}"></div></div>
           </div>
@@ -1380,26 +1555,65 @@
     wrap.innerHTML = products.map(prod => {
       const vars = store.getVariants(prod);
       const qrCounts = store.getQrCountsByVariant(prod.id);
+      const isRandom = prod.type === 'random';
+      const stats = isRandom ? store.getRandomDropStats(prod) : null;
+
       const rows = vars.map(v => {
         const qc = qrCounts[v.id] || { total: 0, available: 0, sold: 0 };
-        return `<tr>
+        const vStat = stats && stats.byVariant[v.id] ? stats.byVariant[v.id] : null;
+        const secretTd = isRandom
+          ? `<td class="ve-secret" style="white-space:nowrap">
+              <label class="secret-check-label">
+                <input type="checkbox" ${v.isSecret ? 'checked' : ''} onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{isSecret:this.checked})">
+                <span>シークレット</span>
+              </label>
+              <span class="secret-rate-pill tnum">${vStat ? `設計 ${formatPercent(vStat.totalPct)}` : ''}</span>
+            </td>`
+          : '';
+        return `<tr class="${isRandom ? '' : 'is-normal-row'}">
           <td class="ve-color"><input type="color" value="${escHtml(v.color || '#7cb9cc')}" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{color:this.value})"></td>
           <td class="ve-name"><input type="text" class="form-input" value="${escHtml(v.name)}" placeholder="種類・サイズ名" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{name:this.value})"></td>
           <td class="ve-stock" data-label="総数" style="width:90px"><input type="number" class="form-input tnum" value="${v.totalStock}" min="0" inputmode="numeric" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{totalStock:this.value})"></td>
           <td class="ve-price" data-label="個別単価（任意）" style="width:96px"><input type="number" class="form-input tnum" value="${v.priceOverride != null ? v.priceOverride : ''}" placeholder="${prod.price}" min="0" inputmode="numeric" onchange="MerchApp.editVariant('${escHtml(prod.id)}','${escHtml(v.id)}',{priceOverride:this.value})"></td>
+          ${secretTd}
           <td class="ve-status tnum" style="white-space:nowrap;font-size:0.76rem;color:var(--m-ink-2)">
-            ${prod.type === 'random' ? `箱${v.boxStock} / 控${v.reserveStock} / 売${v.soldCount}` : `残${v.stock} / 売${v.soldCount}`}
+            ${isRandom ? `箱${v.boxStock} / 控${v.reserveStock} / 売${v.soldCount}` : `残${v.stock} / 売${v.soldCount}`}
             ${qc.total > 0 ? ` ｜ QR: 有効${qc.available} / 済${qc.sold}` : ''}
           </td>
           <td class="ve-del"><button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.removeVariant('${escHtml(prod.id)}','${escHtml(v.id)}')" title="削除">✕</button></td>
         </tr>`;
       }).join('');
 
+      let setupDropPanel = '';
+      if (isRandom && stats) {
+        if (stats.hasSecret) {
+          const oddsStr = stats.totalSecretOdds ? ` · ${formatOdds(stats.totalSecretOdds)}` : '';
+          setupDropPanel = `<div class="drop-rate-panel tnum">
+            <div class="drop-rate-head">
+              <span class="drop-rate-main">全体設計 シークレット排出率 <strong>${formatPercent(stats.totalSecretPct)}</strong> <span style="font-weight:600;color:var(--m-ink-2)">(${stats.totalSecret}/${stats.totalAll}枚${oddsStr})</span></span>
+              <span class="drop-rate-sub">通常 ${stats.normalTypeCount}種 ${stats.totalNormal}枚 (${formatPercent(stats.totalNormalPct)}) ｜ シークレット ${stats.secretTypeCount}種</span>
+            </div>
+            <div class="drop-rate-bar">
+              <div class="drop-rate-bar-normal" style="width:${stats.totalNormalPct.toFixed(2)}%"></div>
+              <div class="drop-rate-bar-secret" style="width:${stats.totalSecretPct.toFixed(2)}%"></div>
+            </div>
+          </div>`;
+        } else {
+          setupDropPanel = `<div class="drop-rate-panel tnum" style="padding:8px 12px">
+            <div class="drop-rate-head">
+              <span style="font-size:0.78rem;font-weight:600;color:var(--m-ink-2)">全体総数 ${stats.totalAll}枚（${vars.length}種）</span>
+              <span class="drop-rate-sub">いずれかの種類で「シークレット」をONにすると排出率（%）を自動計算します</span>
+            </div>
+          </div>`;
+        }
+      }
+
       return `<details class="prod-accordion" style="${prod.archived ? 'opacity:0.6' : ''}" ${!prod.archived ? 'open' : ''}>
         <summary>
           <div class="flex items-center gap-sm flex-wrap">
             <span>${escHtml(prod.name)}</span>
-            <span class="m-tag ${prod.type === 'random' ? 'accent' : 'ok'}">${prod.type === 'random' ? 'ランダム' : '通常'}</span>
+            <span class="m-tag ${isRandom ? 'accent' : 'ok'}">${isRandom ? 'ランダム' : '通常'}</span>
+            ${isRandom && stats && stats.hasSecret ? `<span class="m-tag secret tnum">シークレット ${stats.secretTypeCount}種 · ${formatPercent(stats.totalSecretPct)}</span>` : ''}
             ${prod.archived ? `<span class="m-tag err">アーカイブ</span>` : ''}
           </div>
           <span class="m-section-sub tnum">${formatYen(prod.price)} · ${vars.length}種</span>
@@ -1420,15 +1634,20 @@
             </div>
           </div>
 
+          ${setupDropPanel}
+
           <div class="table-scroll">
             <table class="variant-edit-table">
-              <thead><tr><th>色</th><th>種類・サイズ名</th><th>総数</th><th>個別単価</th><th>現在状況</th><th></th></tr></thead>
+              <thead><tr><th>色</th><th>種類・サイズ名</th><th>総数</th><th>個別単価</th>${isRandom ? '<th>枠 / 設計率</th>' : ''}<th>現在状況</th><th></th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
           </div>
 
           <div class="flex flex-wrap justify-between gap-sm mt-sm">
-            <button class="btn btn-secondary btn-sm" onclick="MerchApp.addQuickVariant('${escHtml(prod.id)}')">種類・サイズを追加</button>
+            <div class="flex flex-wrap gap-xs">
+              <button class="btn btn-secondary btn-sm" onclick="MerchApp.addQuickVariant('${escHtml(prod.id)}', false)">種類・サイズを追加</button>
+              ${isRandom ? `<button class="btn btn-secondary btn-sm" onclick="MerchApp.addQuickVariant('${escHtml(prod.id)}', true)">シークレット種を追加</button>` : ''}
+            </div>
             <div class="flex gap-xs">
               <button class="btn btn-ghost btn-sm" onclick="MerchApp.toggleArchiveProduct('${escHtml(prod.id)}', ${!prod.archived})">${prod.archived ? 'アーカイブ解除' : 'アーカイブ'}</button>
               <button class="btn btn-danger btn-sm" onclick="MerchApp.removeProduct('${escHtml(prod.id)}')">削除</button>
@@ -1449,8 +1668,34 @@
     document.getElementById('newProdName').value = '';
     document.getElementById('newProdType').value = 'random';
     document.getElementById('newProdPrice').value = '300';
+    const sc = document.getElementById('newProdSecretCount');
+    const ss = document.getElementById('newProdSecretStock');
+    if (sc) sc.value = '0';
+    if (ss) ss.value = '10';
     onNewProdTypeChange();
     openModal('productModal');
+  }
+
+  function updateNewProdDropPreview() {
+    const el = document.getElementById('newProdDropPreview');
+    if (!el) return;
+    const cnt = Math.max(1, Math.min(100, parseInt((document.getElementById('newProdVarCount') || {}).value, 10) || 1));
+    const each = Math.max(0, parseInt((document.getElementById('newProdEachStock') || {}).value, 10) || 0);
+    const secCnt = Math.max(0, Math.min(30, parseInt((document.getElementById('newProdSecretCount') || {}).value, 10) || 0));
+    const secEach = Math.max(0, parseInt((document.getElementById('newProdSecretStock') || {}).value, 10) || 0);
+    const normalSum = cnt * each;
+    const secSum = secCnt * secEach;
+    const total = normalSum + secSum;
+    if (secCnt > 0 && total > 0) {
+      const pct = (secSum / total) * 100;
+      const odds = secSum > 0 ? formatOdds(total / secSum) : '-';
+      el.innerHTML = `設計合計 <strong>${total}枚</strong>（通常 ${cnt}種 ${normalSum}枚 ／ シークレット ${secCnt}種 ${secSum}枚）<br>シークレット設計排出率：<strong style="color:var(--m-warn)">${formatPercent(pct)}</strong>（${odds}）`;
+    } else if (secCnt > 0) {
+      el.textContent = `合計 ${cnt + secCnt}種（通常 ${cnt}種 ＋ シークレット ${secCnt}種）`;
+    } else {
+      const eachPct = cnt > 0 && total > 0 ? formatPercent(100 / cnt) : '0%';
+      el.textContent = `設計合計 ${total}枚（通常 ${cnt}種 · 各種均等 ${eachPct}）`;
+    }
   }
 
   function onNewProdTypeChange() {
@@ -1458,6 +1703,7 @@
     document.getElementById('newProdRandomOpts').style.display = type === 'random' ? 'block' : 'none';
     document.getElementById('newProdNormalOpts').style.display = type === 'normal' ? 'block' : 'none';
     document.getElementById('newProdPrice').value = type === 'random' ? '300' : '3000';
+    if (type === 'random') updateNewProdDropPreview();
   }
 
   async function submitNewProduct() {
@@ -1471,7 +1717,17 @@
       const cnt = Math.max(1, Math.min(100, parseInt(document.getElementById('newProdVarCount').value, 10) || 1));
       const each = Math.max(0, parseInt(document.getElementById('newProdEachStock').value, 10) || 0);
       for (let i = 0; i < cnt; i++) {
-        variants.push({ name: `デザイン ${String(i + 1).padStart(2, '0')}`, totalStock: each });
+        variants.push({ name: `デザイン ${String(i + 1).padStart(2, '0')}`, totalStock: each, isSecret: false });
+      }
+      const secCnt = Math.max(0, Math.min(30, parseInt((document.getElementById('newProdSecretCount') || {}).value, 10) || 0));
+      const secEach = Math.max(0, parseInt((document.getElementById('newProdSecretStock') || {}).value, 10) || 0);
+      for (let i = 0; i < secCnt; i++) {
+        variants.push({
+          name: secCnt === 1 ? 'シークレット' : `シークレット ${String(i + 1).padStart(2, '0')}`,
+          color: '#c9953c',
+          totalStock: secEach,
+          isSecret: true
+        });
       }
     } else {
       const raw = document.getElementById('newProdNormalVars').value.trim() || '標準';
@@ -1495,21 +1751,29 @@
     try {
       await store.updateVariant(prodId, varId, patch);
       showToast('種類を更新しました', 'success');
+      if (patch.isSecret !== undefined || patch.totalStock !== undefined) {
+        renderSetupTab(true);
+      }
     } catch (e) {
       showToast(e.message || '更新できませんでした', 'error');
       renderSetupTab(true);
     }
   }
 
-  async function addQuickVariant(prodId) {
+  async function addQuickVariant(prodId, isSecret = false) {
     const prod = store.getState().products[prodId];
     if (!prod) return;
-    const nextNum = store.getVariants(prod).length + 1;
+    const allVars = store.getVariants(prod);
+    const nextNum = allVars.length + 1;
+    const nextSecNum = allVars.filter(v => v.isSecret).length + 1;
     await store.addVariant(prodId, {
-      name: prod.type === 'random' ? `デザイン ${String(nextNum).padStart(2, '0')}` : `種類 ${nextNum}`,
-      totalStock: prod.type === 'random' ? 100 : 10
+      name: prod.type === 'random'
+        ? (isSecret ? (nextSecNum === 1 ? 'シークレット' : `シークレット ${String(nextSecNum).padStart(2, '0')}`) : `デザイン ${String(nextNum).padStart(2, '0')}`)
+        : `種類 ${nextNum}`,
+      totalStock: prod.type === 'random' ? (isSecret ? 10 : 100) : 10,
+      isSecret: prod.type === 'random' && Boolean(isSecret)
     });
-    showToast('種類を追加しました', 'success');
+    showToast(isSecret ? 'シークレット種類を追加しました' : '種類を追加しました', 'success');
     renderSetupTab(true);
   }
 
@@ -1595,7 +1859,7 @@
           const issued = (qrCounts[v.id] && (qrCounts[v.id].available + qrCounts[v.id].sold)) || 0;
           return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid var(--m-border);border-radius:7px;background:var(--m-subtle);min-width:0">
             <div style="min-width:0;flex:1;font-size:0.8rem">
-              <div class="truncate" style="font-weight:600"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span> ${escHtml(v.name)}</div>
+              <div class="truncate" style="font-weight:600"><span class="color-dot" style="background:${escHtml(v.color || '#7cb9cc')}"></span> ${escHtml(v.name)}${v.isSecret ? ` <span class="m-tag secret" style="height:17px;padding:0 5px;font-size:0.64rem;margin-left:3px">シークレット</span>` : ''}</div>
               <div class="tnum" style="font-size:0.7rem;color:var(--m-ink-3)">発行済 ${issued} / 総数 ${v.totalStock}</div>
             </div>
             <input type="number" class="form-input tnum" style="width:64px;height:32px;padding:0 6px;text-align:center;font-size:0.84rem;flex-shrink:0" min="0" max="500" inputmode="numeric"
@@ -2226,7 +2490,8 @@
       });
       byVar.forEach((arr, vid) => {
         const v = prod.variants && prod.variants[vid];
-        groups.push({ header: `[貼付ガイド] ${prod.name} / ${v ? v.name : vid}（計${arr.length}枚）`, items: arr });
+        const secLabel = (v && v.isSecret) ? ' [シークレット]' : '';
+        groups.push({ header: `[貼付ガイド] ${prod.name} / ${v ? v.name : vid}${secLabel}（計${arr.length}枚）`, items: arr });
       });
     } else {
       groups.push({ header: prod ? `${prod.name}（計${items.length}枚）` : '', items });
@@ -2644,12 +2909,17 @@
     renderStockTab,
     moveVariantBox,
     bulkInject,
+    onBulkScopeChange,
+    updateSecretTargetPreview,
+    setSecretTargetPct,
+    injectSecretByTargetRate,
     adjustNormal,
     renderSalesTab,
     exportSalesCsv,
     quickCreateSticker15,
     openProductModal,
     onNewProdTypeChange,
+    updateNewProdDropPreview,
     submitNewProduct,
     editProductMeta,
     editVariant,
