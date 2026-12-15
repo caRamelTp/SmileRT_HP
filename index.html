@@ -3,11 +3,12 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>SmileRT LIVE Manager</title>
   <meta name="description" content="SmileRT イベント運営管理システム — セットリスト・タイムテーブル・技術資料を一元管理">
   <link rel="stylesheet" href="css/style.css">
   <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+  <script src="js/mobile-lock.js" defer></script>
 </head>
 
 <body>
@@ -59,7 +60,7 @@
 
     <!-- Quick Links -->
     <section class="container mt-lg page-enter" style="animation-delay: 0.1s">
-      <div class="event-grid" style="grid-template-columns: 1fr 1fr; gap: var(--space-md)">
+      <div class="event-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md)">
 
         <a href="view.html" class="glass-card accent-blue" style="text-decoration:none;color:inherit;cursor:pointer;padding:var(--space-lg)">
           <div style="font-size:1rem;font-weight:700;color:var(--accent-blue);margin-bottom:var(--space-xs)">技術資料</div>

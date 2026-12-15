@@ -94,6 +94,13 @@ html {
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 
 body {
@@ -102,8 +109,13 @@ body {
   color: var(--text-primary);
   line-height: 1.6;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   overflow-x: clip;
-  max-width: 100vw;
+  overscroll-behavior-x: none;
+  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 
 body::before {
@@ -189,6 +201,10 @@ h4 {
   position: relative;
   z-index: 1;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
   padding-bottom: var(--space-3xl);
 }
 
@@ -298,6 +314,7 @@ h4 {
   border-radius: var(--radius-lg);
   padding: var(--space-xl);
   transition: all var(--transition-base);
+  max-width: 100%;
 }
 
 .glass-card:hover {
@@ -912,19 +929,23 @@ body.modal-open {
 
 .section-header .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
+  max-width: 100%;
 }
 
 /* --- Event Cards (Portal) --- */
 .event-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: var(--space-lg);
 }
 
 .event-card {
   position: relative;
   overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .event-card .event-date {
@@ -942,7 +963,8 @@ body.modal-open {
 
 .event-card .event-meta {
   display: flex;
-  gap: var(--space-md);
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
   color: var(--text-secondary);
   font-size: 0.85rem;
 }
@@ -1004,7 +1026,11 @@ body.modal-open {
 
 .performer-item .performer-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
   gap: var(--space-xs);
+  max-width: 100%;
 }
 
 /* --- Song Card (Input page) --- */
@@ -1295,6 +1321,7 @@ table tr.support-row {
 
 /* --- Print Styles --- */
 @media print {
+  html,
   body {
     background: #fff !important;
     color: #000 !important;
@@ -1499,6 +1526,36 @@ table tr.support-row {
   background: rgba(0, 0, 0, 0.2);
 }
 
+/* Horizontal scroll containers — contain horizontal scroll inside container */
+.tt-wrap,
+.setlist-wrap,
+.timetable-wrap,
+.table-scroll,
+.tab-bar,
+.merch-tabs,
+.guide-switcher,
+.g-table-wrap,
+.demo-tt-wrap,
+.qr-preview-box,
+.qr-preview-stage,
+.qr-calib-bar-wrap,
+.print-preview-canvas,
+[style*="overflow-x: auto"],
+[style*="overflow-x:auto"] {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* Prevent iOS Safari auto-zoom on form field focus (requires >= 16px) */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* ============================================================
    RESPONSIVE — Mobile & Tablet
    ============================================================ */
@@ -1515,19 +1572,21 @@ table tr.support-row {
     font-size: 15px;
   }
 
-  /* Prevent page-level horizontal overflow */
-  body, .page-wrapper, .container {
-    max-width: 100vw;
+  /* Prevent page-level horizontal overflow without breaking sticky */
+  html, body, .page-wrapper, .container {
+    max-width: 100%;
     overflow-x: hidden;
+    overflow-x: clip;
   }
 
   /* Table containers — allow horizontal scroll */
   .timetable-wrap,
   .setlist-wrap,
+  .tt-wrap,
   [style*="overflow-x: auto"],
   [style*="overflow-x:auto"] {
     -webkit-overflow-scrolling: touch;
-    max-width: 100vw;
+    max-width: 100%;
   }
 
   .container {
@@ -1714,9 +1773,11 @@ table tr.support-row {
   }
 
   .site-nav a {
-    padding: 6px 10px;
-    font-size: 0.8rem;
+    padding: 6px 4px;
+    font-size: 0.78rem;
     flex: 1;
+    min-width: 0;
+    white-space: nowrap;
     text-align: center;
     justify-content: center;
   }
@@ -1775,6 +1836,13 @@ table tr.support-row {
 
   .modal-footer {
     padding-bottom: calc(var(--space-xl) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 360px) {
+  .site-nav a {
+    font-size: 0.72rem;
+    padding: 6px 2px;
   }
 }
 

@@ -3,11 +3,12 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>出演者ポータル — SmileRT LIVE Manager</title>
     <meta name="description" content="出演者向け — イベントを選んでセットリストを入力">
     <link rel="stylesheet" href="css/style.css">
     <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+    <script src="js/mobile-lock.js" defer></script>
     <style>
         .portal-page {
             max-width: 720px;
@@ -116,12 +117,14 @@
         .event-pick .ev-title {
             font-weight: 700;
             font-size: 1rem;
+            overflow-wrap: anywhere;
         }
 
         .event-pick .ev-meta {
             font-size: 0.82rem;
             color: var(--text-muted);
             margin-top: 2px;
+            overflow-wrap: anywhere;
         }
 
         .event-pick.closed {
@@ -198,11 +201,13 @@
         .performer-pick .p-name {
             font-weight: 600;
             font-size: 0.95rem;
+            overflow-wrap: anywhere;
         }
 
         .performer-pick .p-songs {
             font-size: 0.78rem;
             color: var(--text-muted);
+            overflow-wrap: anywhere;
         }
 
         .performer-pick .p-arrow {
@@ -238,12 +243,19 @@
         .selected-event-bar {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: var(--space-md);
             padding: var(--space-md) var(--space-lg);
             background: var(--bg-glass-strong);
             border: 1px solid var(--accent-blue);
             border-radius: var(--radius-md);
             margin-bottom: var(--space-xl);
+        }
+
+        .selected-event-bar > div {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .selected-event-bar .ev-label {

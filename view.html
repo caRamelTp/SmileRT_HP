@@ -3,11 +3,12 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>技術資料 — SmileRT LIVE Manager</title>
     <meta name="description" content="SmileRT 技術資料 — タイムテーブル・セットリスト・テクニカル情報">
     <link rel="stylesheet" href="css/style.css">
     <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+    <script src="js/mobile-lock.js" defer></script>
     <style>
         .view-header {
             padding: var(--space-2xl) 0 var(--space-lg)
@@ -21,7 +22,8 @@
         }
 
         .event-selector select {
-            min-width: 280px
+            min-width: min(280px, 100%);
+            max-width: 100%;
         }
 
         .schedule-info {
@@ -57,8 +59,9 @@
             border: 1px solid var(--border-color);
             border-radius: var(--radius-lg);
             background: var(--bg-glass);
-            max-width: calc(100vw - 2rem);
+            max-width: 100%;
             -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
         }
 
         .tt-wrap table {
@@ -165,13 +168,15 @@
 
         .detail-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
             gap: var(--space-lg);
             margin-top: var(--space-2xl)
         }
 
         .detail-card {
-            break-inside: avoid
+            break-inside: avoid;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .detail-card .card-header {
@@ -422,6 +427,11 @@
         }
 
         @media (max-width:768px) {
+            .event-selector select {
+                min-width: 0;
+                width: 100%;
+            }
+
             .tt-wrap table {
                 min-width: 900px
             }

@@ -3,10 +3,11 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>管理ダッシュボード — SmileRT LIVE Manager</title>
     <link rel="stylesheet" href="css/style.css">
     <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+    <script src="js/mobile-lock.js" defer></script>
     <style>
         .admin-layout {
             display: flex;
@@ -326,8 +327,9 @@
             border: 1px solid var(--border-color);
             border-radius: var(--radius-lg);
             background: var(--bg-glass);
-            max-width: calc(100vw - 2rem);
+            max-width: 100%;
             -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
         }
 
         .setlist-wrap table {
@@ -569,6 +571,7 @@
 
         .detail-info-item {
             font-size: 0.82rem;
+            min-width: 0;
         }
 
         .detail-info-item .detail-label {
@@ -582,6 +585,13 @@
 
         .detail-info-item .detail-value {
             color: var(--text-primary);
+            overflow-wrap: anywhere;
+        }
+
+        #eventHeader > div > div:first-child {
+            min-width: 0;
+            max-width: 100%;
+            overflow-wrap: anywhere;
         }
 
         .detail-song-list {
@@ -618,6 +628,7 @@
             padding: var(--space-sm) 0;
             border-top: 1px solid var(--border-color);
             margin-top: var(--space-sm);
+            overflow-wrap: anywhere;
         }
 
         /* Timetable Column Borders */
@@ -782,7 +793,9 @@
             border-radius: var(--radius-full);
             background: rgba(251, 191, 36, 0.15);
             color: #d97706;
-            white-space: nowrap;
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
         }
 
         .override-badge.expired {
@@ -1433,7 +1446,7 @@
           <div class="form-group"><label class="form-label">サイリウムカラー</label>
             <div class="flex gap-sm items-center">
               <input type="color" id="pColor" value="${/^#[0-9a-fA-F]{6}$/.test(p.cyalumeColor || '') ? p.cyalumeColor : '#ff6b9d'}" style="width:50px;height:36px;border:none;background:transparent;cursor:pointer">
-              <input type="text" class="form-input" id="pColorText" value="${escHtml(p.cyalumeColor || '')}" placeholder="#ff6b9d" style="flex:1">
+              <input type="text" class="form-input" id="pColorText" value="${escHtml(p.cyalumeColor || '')}" placeholder="#ff6b9d" style="flex:1;min-width:0">
             </div>
           </div>
         </div>

@@ -224,6 +224,7 @@ body.guide-body {
 /* --- Main Layout: Sidebar TOC (Desktop) + Content --- */
 .guide-shell {
   max-width: 1120px;
+  width: 100%;
   margin: 0 auto;
   padding: 2rem 1.25rem 5rem;
   display: grid;
@@ -367,6 +368,8 @@ body.guide-body {
 /* --- Main Content Column --- */
 .guide-main {
   min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* --- Hero Card --- */
@@ -1095,6 +1098,9 @@ body.guide-body {
 /* --- Clean Data Tables --- */
 .g-table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
   border: 1px solid var(--g-border);
   border-radius: 12px;
   margin: 0.9rem 0;
@@ -1137,6 +1143,9 @@ body.guide-body {
 /* Mini timetable demo table */
 .demo-tt-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
   border: 1px solid var(--border-color);
   border-radius: 10px;
 }
