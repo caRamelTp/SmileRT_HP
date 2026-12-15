@@ -4,78 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>運営ガイド — SmileRT LIVE Manager</title>
-  <meta name="description" content="SmileRT 管理画面の使い方ガイド — イベント作成からタイムテーブル管理まで">
+  <meta name="description" content="SmileRT 運営・主催者向けガイド — イベント作成・締切設定・個別変更許可・タイムテーブル編成・スタッフ共有まで完全解説">
   <link rel="stylesheet" href="css/style.css">
-  <style>
-    body { background: #f8fafc; }
-    .guide-wrapper { max-width: 900px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-    .guide-hero { text-align: center; padding: 3rem 0 2rem; }
-    .guide-hero h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: 0.5rem; }
-    .guide-hero p { color: #6b7280; font-size: 1.05rem; }
-
-    .guide-section { margin-bottom: 3.5rem; }
-    .guide-section h2 {
-      display: flex; align-items: center; gap: 0.75rem;
-      font-size: 1.4rem; font-weight: 800; margin-bottom: 1.2rem;
-      padding-bottom: 0.6rem; border-bottom: 2px solid #e5e7eb;
-    }
-    .step-num {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 40px; height: 40px; border-radius: 50%;
-      background: linear-gradient(135deg, #7c3aed, #6d28d9);
-      color: #fff; font-weight: 800; font-size: 1.1rem; flex-shrink: 0;
-    }
-    .guide-desc { color: #374151; font-size: 0.95rem; line-height: 1.7; margin-bottom: 1rem; }
-    .guide-desc strong { color: #1f2937; }
-
-    .annotated-img {
-      width: 100%;
-      border-radius: 12px; overflow: hidden;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.1); border: 1px solid #e5e7eb;
-    }
-    .annotated-img img { width: 100%; display: block; }
-
-    .tip-box {
-      background: linear-gradient(135deg, #eff6ff, #f0fdf4);
-      border: 1px solid #bfdbfe; border-radius: 12px;
-      padding: 1rem 1.2rem; margin-top: 1rem;
-      font-size: 0.88rem; color: #1e40af; line-height: 1.6;
-    }
-    .tip-box::before { content: '💡 '; font-size: 1rem; }
-
-    .warn-box {
-      background: linear-gradient(135deg, #fef3c7, #fff7ed);
-      border: 1px solid #fcd34d; border-radius: 12px;
-      padding: 1rem 1.2rem; margin-top: 1rem;
-      font-size: 0.88rem; color: #92400e; line-height: 1.6;
-    }
-    .warn-box::before { content: '⚠️ '; font-size: 1rem; }
-
-    .guide-divider {
-      height: 2px; background: linear-gradient(90deg, transparent, #d1d5db, transparent);
-      margin: 3rem 0;
-    }
-
-    .feature-list { list-style: none; padding: 0; margin: 1rem 0; }
-    .feature-list li {
-      padding: 0.6rem 0; border-bottom: 1px solid #f3f4f6;
-      font-size: 0.92rem; color: #374151;
-      display: flex; align-items: flex-start; gap: 0.5rem;
-    }
-    .feature-list li::before { content: '▸'; color: #7c3aed; font-weight: 700; flex-shrink: 0; }
-
-    .col-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0.8rem; }
-    .col-table th { padding: 8px 12px; text-align: left; border-bottom: 2px solid #d1d5db; background: #f3f4f6; }
-    .col-table td { padding: 6px 12px; border-bottom: 1px solid #e5e7eb; }
-    .col-table td:first-child { font-weight: 600; white-space: nowrap; }
-
-    @media (max-width: 640px) {
-      .guide-hero h1 { font-size: 1.6rem; }
-      .guide-section h2 { font-size: 1.15rem; }
-    }
-  </style>
+  <link rel="stylesheet" href="css/guide.css">
+  <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
 </head>
-<body>
+<body class="guide-body" data-guide="admin">
   <header class="site-header">
     <div class="container">
       <a href="index.html" class="site-logo"><span>SmileRT</span></a>
@@ -84,252 +18,607 @@
         <a href="performer.html">出演者</a>
         <a href="admin.html">管理</a>
         <a href="view.html">技術資料</a>
+        <a href="merch.html">物販</a>
       </nav>
     </div>
   </header>
 
-  <div class="guide-wrapper">
-    <!-- Hero -->
-    <div class="guide-hero">
-      <h1>🛠️ 運営ガイド</h1>
-      <p>管理画面の使い方と運営の流れを解説します</p>
-    </div>
-
-    <!-- ===== 全体の流れ ===== -->
-    <h2 style="font-size:1.6rem; font-weight:800; color:#7c3aed; margin-bottom:0.5rem;">
-      📋 イベント運営の流れ
-    </h2>
-    <p class="guide-desc" style="margin-bottom: 2rem;">
-      管理画面では <strong>イベント作成 → 出演者管理 → タイムテーブル編集 → 技術資料出力</strong> の流れで進めます。
-    </p>
-
-    <!-- STEP 1: ログイン & イベント一覧 -->
-    <div class="guide-section">
-      <h2><span class="step-num">1</span> ログイン ＆ イベント一覧</h2>
-      <p class="guide-desc">
-        ナビゲーションの <strong>「管理」</strong> をタップするとPINコード入力画面が表示されます。<br>
-        ログイン後、左側のサイドバーにイベント一覧が表示されます。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_admin_overview.png" alt="管理画面：イベント一覧">
+  <!-- ガイド共通サブバー -->
+  <div class="guide-subbar">
+    <div class="guide-subbar-inner">
+      <nav class="guide-switcher" aria-label="ガイド切り替え">
+        <a href="guide.html">📖 出演者ガイド</a>
+        <a href="guide-tech.html">📊 技術資料ガイド</a>
+        <a href="guide-admin.html" class="active">🛠️ 運営ガイド</a>
+      </nav>
+      <div class="guide-subbar-actions">
+        <button type="button" class="g-theme-btn" onclick="toggleGuideTheme()" aria-label="テーマ切替">
+          <span id="guideThemeIcon">🌙</span><span id="guideThemeLabel">ダーク</span>
+        </button>
+        <a href="admin.html" class="g-launch-btn">管理画面へ →</a>
       </div>
-
-      <ul class="feature-list">
-        <li><strong>「+ 新規」ボタン</strong>でイベントを新規作成（イベント名・日付・会場・開演時間・スケジュール・メモを設定可能）</li>
-        <li>イベント名をクリックすると詳細画面が開きます</li>
-        <li>各イベントの日付・出演者数が一覧で確認できます</li>
-      </ul>
-
-      <div class="tip-box">
-        イベント作成時に <strong>セトリ締切日時</strong> を設定すると、期限を過ぎた出演者の入力を自動で締め切ります。
-      </div>
-
-      <div class="tip-box">
-        <strong>プロフィール受付期限（任意）</strong> を設定すると、入力フォームの「プロフィール」欄（出演者名・Discord・X・サイリウムカラー・パーカーサイズ・アイコン素材）だけを、セトリとは別の日時で締め切れます。<br>
-        フライヤーや告知画像を先に作りたい場合は、プロフィール期限をセトリ期限より前に設定してください。曲目・技術リクエスト・写真掲載はこれまで通りセトリ締切日時で管理されます。<br>
-        空欄の場合はセトリ締切日時と同じ扱いになります（従来どおり）。
-      </div>
-    </div>
-
-    <!-- STEP 2: 出演者管理 -->
-    <div class="guide-section">
-      <h2><span class="step-num">2</span> 出演者の管理</h2>
-      <p class="guide-desc">
-        イベントを選択すると、<strong>出演者一覧</strong> タブが表示されます。<br>
-        各出演者の曲名・サイリウムカラー・パーカーサイズなどが一覧で確認できます。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_admin_performers.png" alt="管理画面：出演者一覧">
-      </div>
-
-      <ul class="feature-list">
-        <li><strong>「+ 出演者を追加」</strong>で運営側から出演者を追加</li>
-        <li><strong>「▼ 詳細」</strong>をクリックすると、プロフィール・全曲一覧・音源ステータス・技術リクエスト・写真投稿許可を展開表示</li>
-        <li><strong>「フォーム」</strong>をクリックすると、その出演者の入力フォーム（input.html）が別タブで開きます</li>
-        <li><strong>「編集」</strong>で出演者名やプロフィール・曲情報を直接修正可能</li>
-        <li><strong>「削除」</strong>で出演者を削除（取り消し不可）</li>
-        <li>左の <strong>⠿ ハンドル</strong> をドラッグして出演順を入れ替えられます</li>
-      </ul>
-
-      <div class="warn-box">
-        出演者の <strong>「削除」は取り消せません</strong>。セットリストや演出リクエストも全て消えるため、慎重に操作してください。
-      </div>
-    </div>
-
-    <!-- STEP 2.5: 個別変更許可 -->
-    <div class="guide-section">
-      <h2 style="border-color:#f59e0b;">
-        <span class="step-num" style="background:linear-gradient(135deg,#f59e0b,#d97706);">🔓</span>
-        個別セトリ変更許可
-      </h2>
-      <p class="guide-desc">
-        セトリ受付締切後でも、特定の出演者に対して <strong>期限付きでセトリ変更を許可</strong> できます。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_admin_override.png" alt="管理画面：個別変更許可モーダル">
-      </div>
-
-      <ul class="feature-list">
-        <li>出演者一覧の各カードにある <strong>「🔓 変更許可」ボタン</strong> をクリック</li>
-        <li>許可期限（日時）を設定して保存</li>
-        <li>許可された出演者は期限内であればセトリの入力・修正が可能に</li>
-        <li>期限を過ぎると自動的に再び受付終了状態に戻ります</li>
-      </ul>
-
-      <div class="tip-box">
-        出演者側には「🔓 管理者によりセトリ変更が許可されています（期限表示）」の黄色バナーが表示されるため、許可されていることが一目でわかります。
-      </div>
-
-      <div class="tip-box">
-        プロフィール受付期限を別に設定している場合、締切後は各カードに <strong>「👤 プロフ許可」ボタン</strong> が表示され、プロフィールだけを個別に期限付きで再開できます。<br>
-        「🔓 変更許可」（セトリ）とは独立しているため、片方だけ許可することもできます。プロフィール期限を設定していないイベントでは、従来どおり「🔓 変更許可」でプロフィールも含めて変更可能になります。
-      </div>
-    </div>
-
-    <!-- STEP 3: タイムテーブル -->
-    <div class="guide-section">
-      <h2><span class="step-num">3</span> タイムテーブルの編集</h2>
-      <p class="guide-desc">
-        <strong>「タイムテーブル」</strong>タブに切り替えると、全出演者の曲が時系列で一覧表示されます。<br>
-        曲順の入れ替え・休憩の挿入・演出情報の編集が可能です。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_admin_timetable.png" alt="管理画面：タイムテーブル">
-      </div>
-
-      <h3 style="font-size:1.1rem; font-weight:700; margin: 1.5rem 0 0.8rem;">📊 タイムテーブルの主な列</h3>
-      <table class="col-table">
-        <thead><tr><th>列名</th><th>内容</th></tr></thead>
-        <tbody>
-          <tr><td>曲順</td><td>通し番号（ドラッグハンドル付き）</td></tr>
-          <tr><td>時間</td><td>開演時間と曲尺から自動計算された時刻</td></tr>
-          <tr><td>演者名</td><td>出演者名（サイリウムカラー付き）</td></tr>
-          <tr><td>曲名</td><td>楽曲名</td></tr>
-          <tr><td>生演奏</td><td>弾き語り（緑）／オケ＋サポート演奏（オレンジ・点線枠）の場合に使用楽器・サポート奏者・借りたい機材を表示</td></tr>
-          <tr><td>プロンプト</td><td>曲の出だし・きっかけ（インライン編集可）</td></tr>
-          <tr><td>音響 / 照明 / きっかけ</td><td>各演出リクエスト（インラインで直接編集可）</td></tr>
-          <tr><td>運営への要望</td><td>その他の要望（インライン編集可）</td></tr>
-          <tr><td>マイク</td><td>マイク本数（0〜10本、プルダウン選択）</td></tr>
-          <tr><td>曲尺</td><td>曲の長さ</td></tr>
-          <tr><td>完成音源</td><td>ステータス（空白 / 受け取り済み / 完成済み）</td></tr>
-          <tr><td>音源確認 / はれむぅ確認</td><td>チェックボックスで確認状況を管理</td></tr>
-        </tbody>
-      </table>
-
-      <ul class="feature-list" style="margin-top:1.5rem;">
-        <li><strong>開演時間</strong>を設定すると、各曲の開始・終了時刻が自動計算されます</li>
-        <li>行左の <strong>⠿ ハンドル</strong> をドラッグして曲順を入れ替え（<strong>スマホは長押しドラッグ</strong>にも対応）</li>
-        <li><strong>「+ 休憩」「+ 交流会」</strong>で特殊スロットを挿入</li>
-        <li>2行をクリックして選択し、<strong>「入れ替える」ボタン</strong>で曲順を一括スワップも可能</li>
-        <li>各セルを直接クリックして演出メモを<strong>インライン編集</strong>できます</li>
-      </ul>
-
-      <div class="tip-box">
-        タイムテーブルタブに切り替えると、サイドバーが自動的に折りたたまれて画面幅が最大化されます。<strong>☰ ボタン</strong>で開閉可能です。
-      </div>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- ===== CSV取込 ===== -->
-    <div class="guide-section">
-      <h2 style="border-color:#f59e0b;">
-        <span class="step-num" style="background:linear-gradient(135deg,#f59e0b,#d97706);">📥</span>
-        CSVからの一括取込
-      </h2>
-      <p class="guide-desc">
-        Googleフォームで事前に集めた情報を <strong>CSV形式</strong> で一括取り込みできます。
-      </p>
-      <ul class="feature-list">
-        <li>Googleフォーム → スプレッドシート → <strong>「ファイル → ダウンロード → CSV」</strong> で取得</li>
-        <li>「CSV取込」タブにCSVファイルをドラッグ＆ドロップ</li>
-        <li>取り込み後、出演者とセットリストが自動的に登録されます</li>
-      </ul>
-      <div class="warn-box">
-        CSV取込は <strong>追加</strong> 操作です。既に登録済みの出演者とは重複する可能性があるため、取り込み前に確認してください。
-      </div>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- ===== 技術資料 ===== -->
-    <div class="guide-section">
-      <h2 style="border-color:#10b981;">
-        <span class="step-num" style="background:linear-gradient(135deg,#10b981,#059669);">📊</span>
-        技術資料の活用
-      </h2>
-      <p class="guide-desc">
-        ナビの <strong>「技術資料」</strong> ページでは、タイムテーブル・スケジュール・出演者情報をまとめて確認・エクスポートできます。
-      </p>
-      <ul class="feature-list">
-        <li><strong>Sheetsにコピー / Excelにコピー</strong> — スプレッドシートに直接貼り付け可能</li>
-        <li><strong>CSV保存</strong> — タイムテーブルをCSVファイルとしてダウンロード</li>
-        <li><strong>印刷</strong> — PA・照明スタッフ向けにプリントアウト</li>
-        <li><strong>リハ時間トグル</strong> — リハーサルの時刻を自動計算して表示</li>
-        <li><strong>表示列フィルター</strong> — 必要な列だけを表示するカスタマイズ機能</li>
-      </ul>
-      <div class="tip-box">
-        技術資料ページは <strong>パスワード不要</strong> で誰でもアクセスできます。PA・照明スタッフにURLを共有してください。
-      </div>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- ===== 出演者への案内 ===== -->
-    <div class="guide-section">
-      <h2 style="border-color:#3b82f6;">
-        <span class="step-num" style="background:linear-gradient(135deg,#3b82f6,#2563eb);">📢</span>
-        出演者への案内
-      </h2>
-      <p class="guide-desc">
-        出演者にセットリストを入力してもらう際は、以下の情報を共有してください。
-      </p>
-      <ul class="feature-list">
-        <li><strong>SmileRTのURL</strong> を共有（ホームページのリンク）</li>
-        <li>出演者は <strong>「出演者」ページ</strong> からイベント選択 → 名前選択 → 入力の流れで完結</li>
-        <li>詳しい操作手順は <a href="guide.html" style="color:#3b82f6; font-weight:600;">📖 出演者ガイド</a> にまとめてあります</li>
-        <li>出演者ガイドのURLを直接共有するのも効果的です</li>
-      </ul>
-      <div class="tip-box">
-        セトリ締切を設定している場合は、<strong>締切日時も合わせて出演者に伝えてください</strong>。期限を過ぎると入力・修正ができなくなります（個別許可で例外対応可能）。
-      </div>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- ===== Tips ===== -->
-    <div class="guide-section">
-      <h2 style="border-color:#fcd34d;">
-        <span class="step-num" style="background:linear-gradient(135deg,#f59e0b,#d97706);">💡</span>
-        運営のコツ
-      </h2>
-      <div style="display:grid; gap:1rem;">
-        <div class="tip-box">
-          <strong>イベント編集のポイント</strong><br>
-          → イベントヘッダーの「編集」ボタンから、イベント名・日付・会場・開演時間・スケジュール（会場入り・リハ開始/終了・顔合わせ・オープン・交流会開始/終了・完全撤収）を一括設定できます。
-        </div>
-        <div class="tip-box">
-          <strong>出演者の並び順</strong><br>
-          → 出演者一覧の左にある ⠿ ハンドルをドラッグすると出演順を変更できます（スマホは長押しドラッグ対応）。タイムテーブルの曲順にも反映されます。
-        </div>
-        <div class="tip-box">
-          <strong>Discord通知</strong><br>
-          → セットリストが更新されるとDiscordに自動通知が届きます（設定済みの場合）。変更内容を即座に把握できます。
-        </div>
-        <div class="tip-box">
-          <strong>データのバックアップ</strong><br>
-          → 技術資料ページの「CSV保存」で定期的にデータをエクスポートしておくと安心です。
-        </div>
-      </div>
-    </div>
-
-    <div style="text-align:center; padding:2rem 0; color:#9ca3af; font-size:0.85rem;">
-      SmileRT LIVE Manager — 運営ガイド
     </div>
   </div>
+
+  <div class="guide-shell">
+    <!-- 左サイド目次（PC） -->
+    <aside class="guide-toc" aria-label="目次">
+      <div class="guide-toc-title">目次</div>
+      <ul>
+        <li><a href="#flow"><span class="toc-num">★</span> 運営の全体フロー</a></li>
+        <li><a href="#step1"><span class="toc-num">1</span> イベント作成・締切</a></li>
+        <li><a href="#step2"><span class="toc-num">2</span> 出演者管理・操作</a></li>
+        <li><a href="#override"><span class="toc-num">🔓</span> 個別変更許可</a></li>
+        <li><a href="#step3"><span class="toc-num">3</span> タイムテーブル編成</a></li>
+        <li><a href="#csv"><span class="toc-num">📥</span> CSV一括取込</a></li>
+        <li><a href="#share"><span class="toc-num">📢</span> 案内・連携・物販</a></li>
+        <li><a href="#faq"><span class="toc-num">？</span> よくある質問</a></li>
+      </ul>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="guide-main">
+      <!-- モバイル用折りたたみ目次 -->
+      <details class="guide-mobile-toc">
+        <summary>📑 このページの目次を開く</summary>
+        <div class="guide-mobile-toc-links">
+          <a href="#flow">全体フロー</a>
+          <a href="#step1">1. イベント作成・締切</a>
+          <a href="#step2">2. 出演者管理</a>
+          <a href="#override">個別変更許可</a>
+          <a href="#step3">3. タイムテーブル</a>
+          <a href="#csv">CSV取込</a>
+          <a href="#share">案内・連携・物販</a>
+          <a href="#faq">よくある質問</a>
+        </div>
+      </details>
+
+      <!-- Hero -->
+      <section class="g-hero">
+        <div class="g-hero-badge">🛠️ 主催者・運営スタッフ向け</div>
+        <h1>運営・管理画面の完全ガイド</h1>
+        <p class="g-hero-lead">
+          イベントの立ち上げから、出演者の締切管理・個別変更許可・タイムテーブル編成・技術資料の共有・当日物販まで、<strong>実務の流れに沿って</strong>解説します。
+        </p>
+        <div class="g-hero-meta">
+          <span>🔒 ログイン：<strong>運営パスコードが必要</strong></span>
+          <span>🔄 同期：<strong>複数スタッフでリアルタイム共有</strong></span>
+          <span>🔔 通知：<strong>更新時にDiscordへ自動通知</strong></span>
+          <span>🛍️ 関連：<strong>物販・在庫管理ページ連携</strong></span>
+        </div>
+
+        <div class="g-roadmap" id="flow">
+          <a href="#step1" class="g-road-item">
+            <span class="g-road-step">PHASE 1</span>
+            <span class="g-road-title">イベント作成・締切</span>
+            <span class="g-road-desc">日程・締切・スケジュール登録</span>
+          </a>
+          <a href="#step2" class="g-road-item">
+            <span class="g-road-step">PHASE 2</span>
+            <span class="g-road-title">出演者募集＆確認</span>
+            <span class="g-road-desc">提出確認・締切後の個別許可</span>
+          </a>
+          <a href="#step3" class="g-road-item">
+            <span class="g-road-step">PHASE 3</span>
+            <span class="g-road-title">タイムテーブル編成</span>
+            <span class="g-road-desc">曲順調整・休憩挿入・音源確認</span>
+          </a>
+          <a href="#share" class="g-road-item">
+            <span class="g-road-step">PHASE 4</span>
+            <span class="g-road-title">スタッフ共有＆当日</span>
+            <span class="g-road-desc">技術資料URL共有・印刷・物販</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- STEP 1: ログイン・イベント作成・締切設定 -->
+      <section class="g-section" id="step1">
+        <div class="g-sec-head">
+          <span class="g-step-badge">1</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">PHASE 1 — SETUP EVENT</div>
+            <h2>ログイン ＆ イベントの作成・締切設定</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          上部メニューの<strong>「管理」</strong>を開き、運営用パスコードでログインします（セキュリティのため一定時間が経つと再入力が求められます）。<br>
+          左サイドバーの<strong>「+ 新規」</strong>からイベントを作成するか、既存イベントを選んで右上の<strong>「編集」</strong>からいつでも設定を変更できます。
+        </p>
+
+        <!-- UI Mock: Event List + Create/Edit Modal -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">admin.html（イベント作成・編集モーダル）</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-admin-split">
+              <!-- Sidebar mini -->
+              <div class="m-form-box" style="padding:0.75rem;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.55rem;">
+                  <strong style="font-size:0.82rem;">イベント</strong>
+                  <span class="m-save-btn pin-ring" style="padding:2px 9px;font-size:0.7rem;">+ 新規 <span class="pin">1</span></span>
+                </div>
+                <div style="padding:0.45rem 0.55rem;border-radius:8px;border:1px solid var(--accent-blue);background:var(--g-accent-soft);font-size:0.76rem;margin-bottom:0.35rem;">
+                  <strong>Smile RT Vol.12</strong>
+                  <div style="font-size:0.68rem;color:var(--text-muted);">2026-10-18 · 8人</div>
+                </div>
+                <div style="padding:0.45rem 0.55rem;border-radius:8px;font-size:0.76rem;color:var(--text-secondary);">
+                  <strong>Smile RT Vol.11</strong>
+                  <div style="font-size:0.68rem;color:var(--text-muted);">2026-07-18 · 9人</div>
+                </div>
+              </div>
+
+              <!-- Modal mini -->
+              <div class="m-form-box">
+                <div style="font-weight:800;font-size:0.88rem;margin-bottom:0.6rem;">イベント新規作成 / 編集</div>
+                <div class="m-form-grid">
+                  <div class="m-field"><label>イベント名 *</label><div class="m-fake-input">Smile RT Vol.12</div></div>
+                  <div class="m-field"><label>開催日 / 会場</label><div class="m-fake-input">2026-10-18 / ライブハウス○○</div></div>
+                </div>
+                <div class="m-form-grid pin-ring" style="padding:0.45rem;margin-bottom:0.55rem;">
+                  <div class="m-field" style="margin-bottom:0;">
+                    <label>セトリ受付期限 <span class="pin">2</span></label>
+                    <div class="m-fake-input">2026/10/10 23:59</div>
+                  </div>
+                  <div class="m-field" style="margin-bottom:0;">
+                    <label>プロフィール受付期限（任意） <span class="pin">3</span></label>
+                    <div class="m-fake-input">2026/09/30 23:59</div>
+                  </div>
+                </div>
+                <div class="m-field" style="margin-bottom:0;">
+                  <label>スケジュール（会場入り・リハ開始/終了・顔合わせ・オープン・スタート・交流会・完全撤収） <span class="pin">4</span></label>
+                  <div style="display:flex;flex-wrap:wrap;gap:4px;font-size:0.72rem;font-family:var(--font-mono);">
+                    <span class="m-chip">会場入り 13:00</span>
+                    <span class="m-chip active">リハ開始 13:20</span>
+                    <span class="m-chip">オープン 16:00</span>
+                    <span class="m-chip active">スタート 17:00</span>
+                    <span class="m-chip">完全撤収 22:00</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>+ 新規ボタン</strong>：新しいイベントを作成します。作成後はサイドバーから選択して操作します。</div></li>
+          <li><span class="pin">2</span><div><strong>セトリ受付期限</strong>：曲目・技術リクエスト・写真掲載の締切日時。空欄なら期限なし（常時受付）になります。</div></li>
+          <li><span class="pin">3</span><div><strong>プロフィール受付期限（任意）</strong>：フライヤー・告知画像用にプロフィール欄だけを先に締め切りたいときに設定します。空欄（またはセトリ期限と同日時）ならセトリと一括締切になります。</div></li>
+          <li><span class="pin">4</span><div><strong>スケジュール</strong>：入力した項目が技術資料に表示されます。<strong>「スタート（開演）」</strong>は本番タイムテーブルの自動計算に、<strong>「リハ開始」</strong>は技術資料の「リハ時間」トグルに使われます。</div></li>
+        </ul>
+
+        <h3 class="g-h3">⏰ 締切設定の3パターン（用途に合わせて選べます）</h3>
+        <div class="g-tabs" role="tablist" data-tab-group="dl-pattern">
+          <button type="button" class="g-tab-btn active" role="tab" aria-selected="true" data-tab-target="dl-split">パターンA：プロフィール先行締切（おすすめ）</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="dl-single">パターンB：まとめて一括締切</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="dl-none">パターンC：締切なし</button>
+        </div>
+
+        <div class="g-tab-panel active" id="dl-split" data-tab-panel="dl-pattern">
+          <div class="g-callout info" style="margin-top:0;">
+            <div class="g-callout-title">🎨 フライヤーやパーカー発注を先に進めたいイベントに最適</div>
+            <strong>設定方法</strong>：「プロフィール受付期限」を「セトリ受付期限」より前の日時に設定します。<br>
+            <strong>動き</strong>：プロフィール期限を過ぎるとプロフィール欄だけ自動でロックされ、曲目・技術リクエスト・写真掲載はセトリ締切まで引き続き入力できます。
+          </div>
+        </div>
+
+        <div class="g-tab-panel" id="dl-single" data-tab-panel="dl-pattern">
+          <div class="g-callout info" style="margin-top:0;">
+            <div class="g-callout-title">📅 すべて同じ日時で締め切りたい場合</div>
+            <strong>設定方法</strong>：「セトリ受付期限」だけを入力し、「プロフィール受付期限」は空欄にします。<br>
+            <strong>動き</strong>：締切を過ぎると、プロフィールもセトリもまとめて受付終了になります。
+          </div>
+        </div>
+
+        <div class="g-tab-panel" id="dl-none" data-tab-panel="dl-pattern">
+          <div class="g-callout info" style="margin-top:0;">
+            <div class="g-callout-title">🔓 期限を決めずに受け付けたい場合</div>
+            <strong>設定方法</strong>：両方の期限を空欄のままにします。<br>
+            <strong>動き</strong>：出演者はいつでも自由に入力・修正できます（後で締切を追加することも可能です）。
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: 出演者管理 -->
+      <section class="g-section" id="step2">
+        <div class="g-sec-head">
+          <span class="g-step-badge">2</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">PHASE 2 — PERFORMERS</div>
+            <h2>出演者一覧の操作マップ</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          イベントを選ぶと<strong>「出演者一覧」タブ</strong>が開きます。提出状況の確認・代理編集・出演順の入れ替え・締切後の個別許可をすべてここから行えます。
+        </p>
+
+        <!-- UI Mock: Performer Card Map with interactive detail preview -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">admin.html — 出演者一覧カード（「▼ 詳細」を押して試せます）</span>
+            <span class="ui-mock-tag">操作マップ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-form-box" style="padding:0.75rem 0.85rem;">
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <span style="color:var(--text-muted);font-weight:800;cursor:grab;">⠿ <span class="pin">1</span></span>
+                <span class="m-num-dot">1</span>
+                <span class="m-color-dot" style="background:#38bdf8;"></span>
+                <div style="flex:1;min-width:130px;">
+                  <div style="font-weight:700;font-size:0.88rem;">さくら</div>
+                  <div style="font-size:0.72rem;color:var(--text-muted);">夜明けと蛍 / 🎸 少年時代 | L</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.3rem;flex-wrap:wrap;font-size:0.72rem;">
+                  <span class="demo-pill" style="border-color:var(--g-warn);color:var(--g-warn);">🔓 変更許可 <span class="pin">2</span></span>
+                  <span class="demo-pill" style="border-color:var(--g-warn);color:var(--g-warn);">👤 プロフ許可 <span class="pin">3</span></span>
+                  <button type="button" class="demo-pill active" id="demoDetailBtn" onclick="toggleAdminDetailDemo()">▲ 閉じる <span class="pin">4</span></button>
+                  <span class="demo-pill">フォーム <span class="pin">5</span></span>
+                  <span class="demo-pill">編集 <span class="pin">6</span></span>
+                  <span class="demo-pill" style="color:var(--g-err);border-color:var(--g-err-border);">削除 <span class="pin">7</span></span>
+                </div>
+              </div>
+
+              <!-- Expandable detail preview -->
+              <div id="demoDetailPanel" style="margin-top:0.75rem;padding-top:0.7rem;border-top:1px solid var(--border-color);font-size:0.76rem;">
+                <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;margin-bottom:0.55rem;color:var(--text-secondary);">
+                  <span>Discord: <strong style="color:var(--text-primary);">sakura_sing</strong></span>
+                  <span>X: <strong style="color:var(--text-primary);">@sakura_music</strong></span>
+                  <span>パーカー: <strong style="color:var(--text-primary);">L</strong></span>
+                  <span>📷 写真投稿: <span class="g-tag ok">✅ 許可</span></span>
+                </div>
+                <div style="padding:0.45rem 0.6rem;border-radius:8px;background:var(--g-subtle);font-size:0.74rem;">
+                  <strong>1. 夜明けと蛍</strong> <span class="g-tag rec">オケ</span> 5:10 — <span class="g-tag ok">完成済み</span><br>
+                  <strong>2. 少年時代</strong> <span class="g-tag ok">弾き語り</span> 3:21（🎸 アコギ / 借: 椅子・譜面台）
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>⠿ ドラッグハンドル</strong>：ドラッグして出演者の順番を入れ替えます。</div></li>
+          <li><span class="pin">2</span><div><strong>🔓 変更許可</strong>：セトリ締切後のみ表示。この出演者だけに期限付きでセトリ修正を許可します。</div></li>
+          <li><span class="pin">3</span><div><strong>👤 プロフ許可</strong>：プロフィール別締切が過ぎた後のみ表示。プロフィール欄だけを個別に再開します。</div></li>
+          <li><span class="pin">4</span><div><strong>▼ 詳細</strong>：カードの下にSNS・パーカー・全曲・音源ステータス・写真許可を展開表示します（上のボタンで開閉を試せます）。</div></li>
+          <li><span class="pin">5</span><div><strong>フォーム</strong>：この出演者専用の入力ページ（<code>input.html?event=...&amp;performer=...</code>）を別タブで開きます。開いたURLをそのまま本人に送れば、名前選択なしで直接編集してもらえます！</div></li>
+          <li><span class="pin">6</span><div><strong>編集</strong>：管理画面内のモーダルで出演者名・プロフィール・曲・備考を直接修正します。</div></li>
+          <li><span class="pin">7</span><div><strong>削除</strong>：出演者を完全に削除します。</div></li>
+        </ul>
+
+        <div class="g-callout danger">
+          <div class="g-callout-title">⚠️ 「削除」は取り消せません</div>
+          出演者（およびイベントヘッダーのイベント削除）を削除すると、セットリストや演出メモもすべて消えます。重複データの整理など確実に不要な場合のみ実行してください。
+        </div>
+      </section>
+
+      <!-- 個別変更許可 -->
+      <section class="g-section" id="override">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">🔓</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">DEADLINE OVERRIDE</div>
+            <h2>締切後に特定の人だけ変更を許可する</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          締切後に「曲を変更したい」「音源URLを差し替えたい」「アイコン画像を直したい」と連絡が来たときは、<strong>全体締切を伸ばさずに、その人だけ期限付きで編集を許可</strong>できます。
+        </p>
+
+        <div class="g-timeline">
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 1</div>
+            <div class="g-tl-title">許可ボタンを押す</div>
+            <div class="g-tl-desc">出演者カードの <strong>「🔓 変更許可」</strong>（セトリ用）または <strong>「👤 プロフ許可」</strong>（プロフィール用）をクリック。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 2</div>
+            <div class="g-tl-title">許可期限を決めて保存</div>
+            <div class="g-tl-desc">初期値で<strong>3日後</strong>が自動セットされます。日時を調整（空欄なら期限なし）して「許可する」を押します。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 3</div>
+            <div class="g-tl-title">自動でロックに戻る</div>
+            <div class="g-tl-desc">出演者側には黄色い許可バナーが表示。期限が過ぎるか、管理側の<strong>「取消」</strong>を押すと即座に再ロックされます。</div>
+          </div>
+        </div>
+
+        <div class="g-callout info">
+          <div class="g-callout-title">💡 2つの許可は別々に動きます</div>
+          プロフィール別締切を設定しているイベントでは、<strong>「🔓 変更許可」（曲目・技術リクエスト・写真掲載）</strong>と<strong>「👤 プロフ許可」（プロフィール欄）</strong>が完全に独立しています。片方だけ許可したいときも安心です。<br>
+          プロフィール別締切を使っていないイベントでは、「🔓 変更許可」だけでプロフィールも含めて編集可能になります。
+        </div>
+      </section>
+
+      <!-- STEP 3: タイムテーブル編成 -->
+      <section class="g-section" id="step3">
+        <div class="g-sec-head">
+          <span class="g-step-badge">3</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">PHASE 3 — TIMETABLE</div>
+            <h2>タイムテーブルの編成 ＆ インライン編集</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          <strong>「タイムテーブル」タブ</strong>に切り替えると、左サイドバーが自動で折りたたまれ、表を画面いっぱいに広げて編集できます（左上の <strong>☰ ボタン</strong>でいつでも再表示できます）。
+        </p>
+
+        <!-- UI Mock: Admin Timetable -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">admin.html（タイムテーブルタブ）</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.65rem;">
+              <div style="display:flex;align-items:center;gap:0.45rem;">
+                <span class="demo-pill">☰</span>
+                <strong style="font-size:0.95rem;">タイムテーブル</strong>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;font-size:0.76rem;">
+                <span>開演 <span class="m-fake-input" style="display:inline-block;padding:2px 8px;min-height:auto;">17:00</span></span><span class="pin">1</span>
+                <span class="demo-pill">+ 休憩</span>
+                <span class="demo-pill">+ 交流会</span><span class="pin">2</span>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;padding:0.45rem 0.7rem;border-radius:8px;background:var(--g-subtle);border:1px solid var(--border-color);font-size:0.74rem;margin-bottom:0.65rem;">
+              <span>行を入れ替え：選択中 <strong style="color:var(--g-accent-strong);">2</strong> 行</span>
+              <span class="m-save-btn" style="padding:2px 10px;font-size:0.72rem;">入れ替える</span>
+              <span style="color:var(--text-muted);">選択解除</span>
+              <span class="pin">3</span>
+            </div>
+
+            <div class="demo-tt-wrap">
+              <table class="demo-tt" style="min-width:860px;">
+                <thead>
+                  <tr>
+                    <th>曲順</th><th>時間</th><th>演者名</th><th>曲名</th><th>生演奏</th><th>プロンプト</th><th>音響 / 照明</th><th>マイク</th><th>完成音源</th><th>音源 / はれむぅ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="outline:2px solid var(--accent-blue);outline-offset:-2px;">
+                    <td style="text-align:center;">⠿ 1 <span class="pin">4</span></td>
+                    <td class="mono">17:00〜17:05</td>
+                    <td>さくら</td>
+                    <td>夜明けと蛍</td>
+                    <td></td>
+                    <td style="text-align:center;"><span class="m-fake-input" style="padding:1px 6px;min-height:auto;font-size:0.72rem;">12</span></td>
+                    <td>リバーブ強め <span class="pin">5</span></td>
+                    <td style="text-align:center;"><span class="g-tag ok">1 ▾</span></td>
+                    <td style="text-align:center;"><span class="g-tag ok">完成済み ▾</span></td>
+                    <td style="text-align:center;">☑️ ☑️ <span class="pin">6</span></td>
+                  </tr>
+                  <tr class="is-support">
+                    <td style="text-align:center;">⠿ 2</td>
+                    <td class="mono">17:05〜17:09</td>
+                    <td>ゆうき</td>
+                    <td>天体観測</td>
+                    <td><span class="g-tag orange">サポート</span> エレキG</td>
+                    <td style="text-align:center;">44</td>
+                    <td>ギター大きめ</td>
+                    <td style="text-align:center;"><span class="g-tag ok">1 ▾</span></td>
+                    <td style="text-align:center;"><span class="g-tag warn">受け取り済み ▾</span></td>
+                    <td style="text-align:center;">☑️ ⬜</td>
+                  </tr>
+                  <tr class="is-special">
+                    <td style="text-align:center;">⠿ 休憩</td>
+                    <td class="mono">17:09〜17:19</td>
+                    <td colspan="7">（休憩 10分）</td>
+                    <td style="text-align:center;color:var(--g-err);">✕</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>開演時刻</strong>：ここを変更すると、全曲の開始〜終了時刻が即座に再計算されます。</div></li>
+          <li><span class="pin">2</span><div><strong>+ 休憩 / + 交流会</strong>：分数を入力して特殊スロットを挿入します（休憩は初期10分で中央に、交流会は初期30分で末尾に挿入）。追加後はドラッグで位置変更、右端の <code>✕</code> で削除できます。</div></li>
+          <li><span class="pin">3</span><div><strong>2行クリックでスワップ</strong>：入力欄以外のセルをクリックして2行選び、<strong>「入れ替える」</strong>を押すと離れた2曲をワンタッチで交換できます。</div></li>
+          <li><span class="pin">4</span><div><strong>⠿ ドラッグで移動</strong>：左端の <code>⠿</code> を掴んで好きな位置に挿入できます（<strong>スマホは少し長押ししてドラッグ</strong>）。</div></li>
+          <li><span class="pin">5</span><div><strong>インライン編集</strong>：プロンプト番号・音響・照明・きっかけ・運営への要望・マイク（0〜10本）はセルを直接クリックして書き換えると自動保存されます。</div></li>
+          <li><span class="pin">6</span><div><strong>音源管理列</strong>：「完成音源（空白 / 受け取り済み / 完成済み）」と「音源確認」「はれむぅ確認」チェックボックスで全曲の音源準備状況を管理できます。</div></li>
+        </ul>
+      </section>
+
+      <!-- CSV一括取込 -->
+      <section class="g-section" id="csv">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">📥</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">BULK IMPORT</div>
+            <h2>GoogleフォームからCSVで一括取込する</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          Googleフォームで集めた回答データを、まとめて出演者＆セットリストとして取り込めます。
+        </p>
+
+        <div class="g-timeline">
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 1</div>
+            <div class="g-tl-title">CSVをダウンロード</div>
+            <div class="g-tl-desc">Googleフォームの回答スプレッドシートを開き、「ファイル」→「ダウンロード」→<strong>「カンマ区切り形式 (.csv)」</strong>で保存します。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 2</div>
+            <div class="g-tl-title">CSV取込タブにドロップ</div>
+            <div class="g-tl-desc">管理画面で対象イベントを選び、<strong>「CSV取込」タブ</strong>の点線エリアにファイルをドラッグ＆ドロップ（またはクリック選択）します。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 3</div>
+            <div class="g-tl-title">自動登録＆確認</div>
+            <div class="g-tl-desc">件数が表示され、出演者一覧とタイムテーブルに自動反映されます。</div>
+          </div>
+        </div>
+
+        <div class="g-callout warn">
+          <div class="g-callout-title">⚠️ 重複取り込みに注意</div>
+          CSV取込は<strong>「新規追加」</strong>として動作します。同じCSVを2回読み込んだり、すでに手入力済みの出演者が含まれていると重複するため、取り込み前に一覧を確認してください。
+        </div>
+      </section>
+
+      <!-- 案内・連携・物販 -->
+      <section class="g-section" id="share">
+        <div class="g-sec-head">
+          <span class="g-step-badge">4</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">PHASE 4 — SHARE &amp; LIVE DAY</div>
+            <h2>出演者・スタッフへの案内 ＆ 関連機能</h2>
+          </div>
+        </div>
+
+        <h3 class="g-h3">📢 出演者への案内テンプレート（そのままコピーして使えます）</h3>
+        <p class="g-p">出演者へセットリスト入力をお願いするときは、以下の案内文に締切日時を入れてDiscordやLINEに貼るのがスムーズです。</p>
+
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">出演者への案内文テンプレート</span>
+            <button type="button" class="demo-pill active" id="copyAnnounceBtn" onclick="copyAnnounceTemplate()">📋 コピーする</button>
+          </div>
+          <div class="ui-mock-body">
+            <pre id="announceTemplate" style="margin:0;white-space:pre-wrap;font-family:var(--font-sans);font-size:0.83rem;line-height:1.7;color:var(--text-primary);">🎤【セットリスト入力のお願い】
+出演者ポータルからプロフィールとセットリストの登録をお願いします！
+
+▼ 入力ページ（出演者ポータル）
+（サイトのURL / performer.html）
+
+▼ はじめての方・操作ガイド
+（サイトのURL / guide.html）
+
+⏰ プロフィール締切：MM/DD(曜日) 23:59（フライヤー作成用・曲未定でも先に保存OK）
+⏰ セトリ締切：MM/DD(曜日) 23:59
+
+※ Discordの #出演者登録 で登録済みの方は「+ 新しく登録する」ではなく、一覧にあるご自身の名前を選んで入力してください！</pre>
+          </div>
+        </div>
+
+        <h3 class="g-h3">🔗 スタッフ共有・Discord連携・物販管理</h3>
+        <div class="g-card-grid">
+          <div class="g-mini-card">
+            <h4>📊 PA・照明スタッフへの共有</h4>
+            <p>「技術資料」ページで対象イベントを選んだ状態のURL（<code>?event=...</code> 付き）を送るだけ。<strong>パスワード不要</strong>で、印刷・Sheets/Excelコピー・リハ時間表示が使えます。操作説明は <a href="guide-tech.html" style="color:var(--g-accent-strong);font-weight:700;text-decoration:underline;">技術資料ガイド</a> を一緒に共有してください。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>🔔 Discord自動通知 ＆ Bot</h4>
+            <p>出演者の登録・セトリ更新・削除があるとDiscordへ自動で変更差分が通知されます（タイムテーブルでの連続インライン編集は3秒まとめて通知）。また、Botの <code>/register</code> コマンドで <code>#出演者登録</code> チャンネルからの登録も連携できます。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>🛍️ 当日の物販・在庫管理</h4>
+            <p>上部ナビの <a href="merch.html" style="color:var(--g-accent-strong);font-weight:700;text-decoration:underline;">「物販」</a> からアクセスできます（管理画面と同じ運営パスコード）。QRスキャン販売レジ・ランダムグッズの箱/在庫管理・担当レジ別の売上集計・QRシール印刷に対応しています。</p>
+          </div>
+        </div>
+
+        <div class="g-callout ok">
+          <div class="g-callout-title">💾 本番前のバックアップをおすすめします</div>
+          タイムテーブルが固まったら、技術資料ページの<strong>「📄 CSV保存」</strong>で一度手元に保存しておくと、万が一のオフライン環境や誤操作時にも安心です。
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="g-section" id="faq">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">？</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">TROUBLESHOOTING &amp; FAQ</div>
+            <h2>運営のよくある質問</h2>
+          </div>
+        </div>
+
+        <div class="g-faq-list">
+          <details class="g-faq" open>
+            <summary>「出演者一覧」での並び替えと「タイムテーブル」での並び替えの違いは？</summary>
+            <div class="g-faq-body">
+              <strong>出演者一覧の並び替え</strong>は出演者ごとの基本順（出演者詳細カードの並び順にも反映）を変更します。一方、<strong>タイムテーブルの並び替え</strong>は曲単位で自由にシャッフルできるため、前半・後半に同じ出演者の曲を分けたり、休憩スロットを途中に挟んだりできます。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>出演者が重複登録してしまったときは？</summary>
+            <div class="g-faq-body">
+              「出演者一覧」で両方の「▼ 詳細」を開き、残す方のデータに必要な情報を「編集」から移したうえで、不要な方の「削除」を押してください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>締切日時を全員分まとめて延長したいときは？</summary>
+            <div class="g-faq-body">
+              イベントヘッダー右上の<strong>「編集」ボタン</strong>を押し、「セトリ受付期限」または「プロフィール受付期限」を新しい日時に変更して保存すれば、全員一斉に受付中へ戻ります。特定の人だけ再開したい場合は「🔓 変更許可」や「👤 プロフ許可」を使ってください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>複数の運営スタッフが同時にタイムテーブルを編集しても大丈夫？</summary>
+            <div class="g-faq-body">
+              はい、変更はリアルタイムで同期されます。また、あるセルに入力している最中に他の人が更新しても、<strong>入力中のセルが途中でリセットされない保護</strong>が組み込まれているため安心です。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>技術資料の「リハ時間」ボタンが出ないイベントがある</summary>
+            <div class="g-faq-body">
+              イベント編集モーダルのスケジュール欄で<strong>「リハ開始」時刻</strong>が未入力のイベントは、技術資料に「リハ時間」トグルが表示されません。リハ開始時刻を設定して保存すると自動で表示されるようになります。
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Bottom CTA -->
+      <section class="g-bottom-cta">
+        <h3>管理画面でイベントを管理しましょう</h3>
+        <p>出演者への案内には出演者ガイド、PA・照明スタッフには技術資料ガイドのURLをそのまま共有できます。</p>
+        <div class="g-cta-actions">
+          <a href="admin.html" class="btn btn-primary">管理画面を開く →</a>
+          <a href="guide.html" class="btn btn-secondary">📖 出演者ガイド</a>
+          <a href="guide-tech.html" class="btn btn-secondary">📊 技術資料ガイド</a>
+        </div>
+      </section>
+
+      <footer class="g-footer">
+        SmileRT LIVE Manager — 運営ガイド
+      </footer>
+    </main>
+  </div>
+
+  <script src="js/guide.js"></script>
+  <script>
+    // 出演者カードの「▼ 詳細」開閉デモ
+    function toggleAdminDetailDemo() {
+      const panel = document.getElementById('demoDetailPanel');
+      const btn = document.getElementById('demoDetailBtn');
+      if (!panel || !btn) return;
+      const open = panel.style.display !== 'none';
+      panel.style.display = open ? 'none' : 'block';
+      btn.classList.toggle('active', !open);
+      btn.innerHTML = (open ? '▼ 詳細' : '▲ 閉じる') + ' <span class="pin">4</span>';
+    }
+
+    // 出演者案内テンプレートのコピー
+    function copyAnnounceTemplate() {
+      const pre = document.getElementById('announceTemplate');
+      const btn = document.getElementById('copyAnnounceBtn');
+      if (!pre) return;
+      const origin = location.origin && location.origin !== 'null' ? location.origin + location.pathname.replace(/[^/]*$/, '') : '';
+      const text = origin
+        ? pre.textContent
+            .replace('（サイトのURL / performer.html）', origin + 'performer.html')
+            .replace('（サイトのURL / guide.html）', origin + 'guide.html')
+        : pre.textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        if (btn) {
+          btn.textContent = '✓ コピーしました！';
+          setTimeout(() => { btn.textContent = '📋 コピーする'; }, 2000);
+        }
+      }).catch(() => {
+        if (btn) btn.textContent = 'コピーに失敗しました';
+      });
+    }
+  </script>
 </body>
 </html>

@@ -4,77 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>出演者ガイド — SmileRT LIVE Manager</title>
+  <meta name="description" content="SmileRT 出演者向けガイド — プロフィール・セットリスト・音源URL・生演奏の入力方法を分かりやすく解説">
   <link rel="stylesheet" href="css/style.css">
-  <style>
-    body { background: #f8fafc; }
-    .guide-wrapper { max-width: 900px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-    .guide-hero { text-align: center; padding: 3rem 0 2rem; }
-    .guide-hero h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: 0.5rem; }
-    .guide-hero p { color: #6b7280; font-size: 1.05rem; }
-
-    .guide-section { margin-bottom: 3.5rem; }
-    .guide-section h2 {
-      display: flex; align-items: center; gap: 0.75rem;
-      font-size: 1.4rem; font-weight: 800; margin-bottom: 1.2rem;
-      padding-bottom: 0.6rem; border-bottom: 2px solid #e5e7eb;
-    }
-    .step-num {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 40px; height: 40px; border-radius: 50%;
-      background: linear-gradient(135deg, #7cb9cc, #5ba3b5);
-      color: #fff; font-weight: 800; font-size: 1.1rem; flex-shrink: 0;
-    }
-    .guide-desc { color: #374151; font-size: 0.95rem; line-height: 1.7; margin-bottom: 1rem; }
-    .guide-desc strong { color: #1f2937; }
-
-    .annotated-img {
-      width: 100%;
-      border-radius: 12px; overflow: hidden;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.1); border: 1px solid #e5e7eb;
-    }
-    .annotated-img img { width: 100%; display: block; }
-
-    .tip-box {
-      background: linear-gradient(135deg, #eff6ff, #f0fdf4);
-      border: 1px solid #bfdbfe; border-radius: 12px;
-      padding: 1rem 1.2rem; margin-top: 1rem;
-      font-size: 0.88rem; color: #1e40af; line-height: 1.6;
-    }
-    .tip-box::before { content: '💡 '; font-size: 1rem; }
-
-    .warn-box {
-      background: linear-gradient(135deg, #fef3c7, #fff7ed);
-      border: 1px solid #fcd34d; border-radius: 12px;
-      padding: 1rem 1.2rem; margin-top: 1rem;
-      font-size: 0.88rem; color: #92400e; line-height: 1.6;
-    }
-    .warn-box::before { content: '⚠️ '; font-size: 1rem; }
-
-    .guide-divider {
-      height: 2px; background: linear-gradient(90deg, transparent, #d1d5db, transparent);
-      margin: 3rem 0;
-    }
-
-    .feature-list { list-style: none; padding: 0; margin: 1rem 0; }
-    .feature-list li {
-      padding: 0.6rem 0; border-bottom: 1px solid #f3f4f6;
-      font-size: 0.92rem; color: #374151;
-      display: flex; align-items: flex-start; gap: 0.5rem;
-    }
-    .feature-list li::before { content: '▸'; color: #7cb9cc; font-weight: 700; flex-shrink: 0; }
-
-    .col-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0.8rem; }
-    .col-table th { padding: 8px 12px; text-align: left; border-bottom: 2px solid #d1d5db; background: #f3f4f6; }
-    .col-table td { padding: 6px 12px; border-bottom: 1px solid #e5e7eb; }
-    .col-table td:first-child { font-weight: 600; white-space: nowrap; }
-
-    @media (max-width: 640px) {
-      .guide-hero h1 { font-size: 1.6rem; }
-      .guide-section h2 { font-size: 1.15rem; }
-    }
-  </style>
+  <link rel="stylesheet" href="css/guide.css">
+  <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
 </head>
-<body>
+<body class="guide-body" data-guide="performer">
   <header class="site-header">
     <div class="container">
       <a href="index.html" class="site-logo"><span>SmileRT</span></a>
@@ -87,187 +22,802 @@
     </div>
   </header>
 
-  <div class="guide-wrapper">
-    <!-- Hero -->
-    <div class="guide-hero">
-      <h1>📖 出演者ガイド</h1>
-      <p>セットリストの入力方法を図付きで解説します</p>
-    </div>
-
-    <!-- ===== PART 1: 出演者ページの使い方 ===== -->
-    <h2 style="font-size:1.6rem; font-weight:800; color:#0f766e; margin-bottom:0.5rem;">
-      🎤 セットリスト入力の流れ
-    </h2>
-    <p class="guide-desc" style="margin-bottom: 2rem;">出演者ページでは <strong>3ステップ</strong> で入力が完了します。</p>
-
-    <!-- STEP 1: イベント選択 -->
-    <div class="guide-section">
-      <h2><span class="step-num">1</span> イベントを選択する</h2>
-      <p class="guide-desc">
-        ナビゲーションの <strong>「出演者」</strong> をタップすると出演者ポータルが開きます。<br>
-        参加する<strong>イベントをタップ</strong>して選択してください。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_step1.png" alt="ステップ1: イベント選択">
+  <!-- ガイド共通サブバー -->
+  <div class="guide-subbar">
+    <div class="guide-subbar-inner">
+      <nav class="guide-switcher" aria-label="ガイド切り替え">
+        <a href="guide.html" class="active">📖 出演者ガイド</a>
+        <a href="guide-tech.html">📊 技術資料ガイド</a>
+        <a href="guide-admin.html">🛠️ 運営ガイド</a>
+      </nav>
+      <div class="guide-subbar-actions">
+        <button type="button" class="g-theme-btn" onclick="toggleGuideTheme()" aria-label="テーマ切替">
+          <span id="guideThemeIcon">🌙</span><span id="guideThemeLabel">ダーク</span>
+        </button>
+        <a href="performer.html" class="g-launch-btn">入力ページへ →</a>
       </div>
-
-      <div class="tip-box">
-        <strong>「受付中」</strong>と表示されているイベントだけ選択できます。期限が過ぎると「受付終了」になりグレーアウトされます。
-      </div>
-
-      <div class="tip-box">
-        <strong>「プロフィール受付中」</strong>と表示されているイベントは、プロフィール（出演者名・X・サイリウムカラー・パーカーサイズ・アイコン素材）の締切がセトリより早く設定されています。<br>
-        フライヤー・告知画像の作成に使うため、<strong>セトリが決まっていなくても先にプロフィールだけ入力して「保存する」</strong>を押してください。曲目などはセトリ締切まで後から追加・修正できます。
-      </div>
-    </div>
-
-    <!-- STEP 2: 出演者選択 -->
-    <div class="guide-section">
-      <h2><span class="step-num">2</span> 自分の名前を選ぶ／新規登録する</h2>
-      <p class="guide-desc">
-        イベントを選ぶと出演者一覧が表示されます。<br>
-        <strong>自分の名前がある場合</strong> → その名前をタップ<br>
-        <strong>名前がない場合</strong> → 一番下の <strong>「+ 新しく登録する」</strong> をタップ
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_step2.png" alt="ステップ2: 出演者選択">
-      </div>
-
-      <div class="warn-box">
-        <strong>Discordの #出演者登録 から登録済みの方は注意！</strong>
-        Discordで先に登録した場合、すでに名前が一覧にあります。「+ 新しく登録する」を押すと<strong>重複登録</strong>になるため、既存の名前をタップしてください。
-      </div>
-    </div>
-
-    <!-- STEP 3: 入力 -->
-    <div class="guide-section">
-      <h2><span class="step-num">3</span> プロフィール＆セットリストを入力する</h2>
-      <p class="guide-desc">
-        入力フォームが開きます。上から順に入力してください。
-      </p>
-
-      <!-- プロフィール -->
-      <h3 style="font-size:1.15rem; font-weight:700; margin: 1.5rem 0 0.8rem; color:#0f766e;">👤 プロフィール</h3>
-
-      <div class="annotated-img">
-        <img src="guide/new_step3_profile.png" alt="ステップ3: プロフィール入力">
-      </div>
-
-      <table class="col-table" style="margin-top:1rem;">
-        <thead><tr><th>項目</th><th>説明</th></tr></thead>
-        <tbody>
-          <tr><td>出演者名 *</td><td>ステージネーム（必須）</td></tr>
-          <tr><td>Discord / X (Twitter)</td><td>SNSアカウント（任意）</td></tr>
-          <tr><td>サイリウムカラー</td><td>カラーピッカーまたは色名で指定（推奨）</td></tr>
-          <tr><td>パーカーサイズ</td><td>S〜XXLから選択（該当イベントのみ）</td></tr>
-          <tr><td>アイコン素材URL</td><td>フライヤー用素材のリンク（GigaFile等）</td></tr>
-        </tbody>
-      </table>
-
-      <!-- セットリスト -->
-      <h3 style="font-size:1.15rem; font-weight:700; margin: 2rem 0 0.8rem; color:#0f766e;">🎵 セットリスト（曲情報）</h3>
-
-      <div class="annotated-img">
-        <img src="guide/new_step3_setlist.png" alt="ステップ3: セットリスト入力">
-      </div>
-
-      <table class="col-table" style="margin-top:1rem;">
-        <thead><tr><th>項目</th><th>説明</th></tr></thead>
-        <tbody>
-          <tr><td>楽曲名 *</td><td>曲名（必須）</td></tr>
-          <tr><td>種別</td><td>「オケ」「オケ＋サポート演奏」「弾き語り」から選択</td></tr>
-          <tr><td>曲の尺</td><td>曲の長さ（例: 4:30）</td></tr>
-          <tr><td>マイク本数</td><td>使用するマイクの本数（0〜8本）</td></tr>
-          <tr><td>音源アップロード</td><td>「あり」を選ぶとURL入力欄が表示</td></tr>
-          <tr><td>🔊 音響メモ</td><td>リバーブ強め、ボーカル大きめ 等</td></tr>
-          <tr><td>💡 照明メモ</td><td>サビで赤に、暗転スタート 等</td></tr>
-          <tr><td>🎬 きっかけメモ</td><td>MC後にスタート、SE入り 等</td></tr>
-          <tr><td>📋 運営への要望</td><td>キー変更、コラボ相手の情報 等</td></tr>
-        </tbody>
-      </table>
-
-      <div class="tip-box">
-        <strong>「弾き語り」</strong>を選択すると、使用楽器（アコギ、エレキ等）や借りたい機材の入力欄が追加で表示されます。<br>
-        <strong>「オケ＋サポート演奏」</strong>は、オケ音源を流しながらエレキギター・エレキピアノ等の生楽器を一緒に演奏する場合に選んでください。サポート楽器（よく使う楽器のワンタップボタンあり）・サポート奏者（本人が弾く場合は空欄）・借りたい機材の入力欄が表示され、技術資料のタイムテーブルにもひと目で分かるように表示されます。オケ音源は引き続き「音源アップロード」から提出してください。
-      </div>
-
-      <div class="tip-box" style="margin-top:0.8rem;">
-        曲を2曲以上演奏する場合は、<strong>「+ 曲を追加する」</strong>ボタンで追加できます。各曲カードの右上「✕」で削除も可能です（最低1曲は必要です）。
-      </div>
-
-      <!-- 技術リクエスト＆写真掲載 -->
-      <h3 style="font-size:1.15rem; font-weight:700; margin: 2rem 0 0.8rem; color:#0f766e;">🔧 その他の入力項目</h3>
-
-      <div class="annotated-img">
-        <img src="guide/new_step3_extras.png" alt="ステップ3: 技術リクエスト・写真掲載・保存">
-      </div>
-
-      <ul class="feature-list">
-        <li><strong>技術リクエスト</strong> — 演出・照明・その他の要望をまとめて記入</li>
-        <li><strong>写真掲載について</strong> — 当日カメラマンが撮影した写真のSNS投稿を許可するかチェック＆カメラマンへの一言</li>
-        <li><strong>リアルタイムプレビュー</strong> — 入力内容がリアルタイムで表示され、確認できます</li>
-      </ul>
-
-      <div class="warn-box">
-        すべて入力したら、画面下部の <strong>「保存する」ボタン</strong> を必ずタップしてください。<br>保存しないとデータが消えてしまいます！
-      </div>
-    </div>
-
-    <!-- Divider -->
-    <div class="guide-divider"></div>
-
-    <!-- ===== PART 2: 技術資料の確認 ===== -->
-    <div class="guide-section">
-      <h2 style="font-size:1.6rem; font-weight:800; color:#7c3aed; margin-bottom:0.5rem; border:none; padding:0;">
-        📋 技術資料で入力内容を確認
-      </h2>
-      <p class="guide-desc" style="margin-bottom: 1rem;">
-        ナビの <strong>「技術資料」</strong> ページを開くと、入力した情報が<strong>タイムテーブル形式</strong>で表示されます。<br>
-        自分の曲名・尺・出番の開始時間が正しいか確認してみてください。
-      </p>
-
-      <div class="tip-box">
-        タイムテーブルで<strong>自分の曲頭（出番の開始時間）</strong>が確認できます！ 当日の準備に役立ててください 🎶
-      </div>
-    </div>
-
-    <!-- FAQ -->
-    <div class="guide-divider"></div>
-    <div class="guide-section">
-      <h2 style="border-color:#fcd34d;"><span class="step-num" style="background:linear-gradient(135deg,#f59e0b,#d97706);">？</span> よくある質問</h2>
-      <div style="display:grid; gap:1rem;">
-        <div class="tip-box">
-          <strong>Q. 入力を間違えたらどうすればいい？</strong><br>
-          → 出演者ページから同じイベント → 自分の名前を選ぶと、もう一度編集できます。修正後に「保存する」を忘れずに！
-        </div>
-        <div class="tip-box">
-          <strong>Q. 受付終了と表示されて入力できない</strong><br>
-          → 主催者が設定した締切を過ぎています。変更が必要な場合は主催者にご連絡ください。主催者が個別に変更許可を出すことも可能です。
-        </div>
-        <div class="tip-box">
-          <strong>Q. 音源はどうやって提出する？</strong><br>
-          → GigaFile便などにアップロードし、そのURLを各曲の「音源アップロード」→「あり」→ URL入力欄に貼り付けてください。
-        </div>
-        <div class="tip-box">
-          <strong>Q. 「弾き語り」を選ぶとどうなる？</strong><br>
-          → 使用楽器（アコギ・エレキ等）や借りたい機材の入力欄が追加で表示されます。弾き語りでない場合は「オケ」を選んでください。
-        </div>
-        <div class="tip-box">
-          <strong>Q. オケを流しながらギターやキーボードも弾く場合は？</strong><br>
-          → 種別で「オケ＋サポート演奏」を選んでください。音響メモに書かなくても、使用楽器・サポート奏者・借りたい機材がタイムテーブル上で技術スタッフにひと目で伝わります。
-        </div>
-        <div class="tip-box">
-          <strong>Q. Discordで登録したのに名前がない</strong><br>
-          → データの同期にタイムラグがある場合があります。ページを更新（リロード）してみてください。それでもない場合は主催者にお問い合わせください。
-        </div>
-      </div>
-    </div>
-
-    <div style="text-align:center; padding:2rem 0; color:#9ca3af; font-size:0.85rem;">
-      SmileRT LIVE Manager — 出演者ガイド
     </div>
   </div>
+
+  <div class="guide-shell">
+    <!-- 左サイド目次（PC） -->
+    <aside class="guide-toc" aria-label="目次">
+      <div class="guide-toc-title">目次</div>
+      <ul>
+        <li><a href="#prep"><span class="toc-num">✓</span> 入力前の準備</a></li>
+        <li><a href="#step1"><span class="toc-num">1</span> イベントを選ぶ</a></li>
+        <li><a href="#deadlines"><span class="toc-num">⏰</span> 2つの締切の仕組み</a></li>
+        <li><a href="#step2"><span class="toc-num">2</span> 自分の名前を選ぶ</a></li>
+        <li><a href="#step3-profile"><span class="toc-num">3A</span> プロフィール入力</a></li>
+        <li><a href="#step3-setlist"><span class="toc-num">3B</span> セットリスト・音源</a></li>
+        <li><a href="#step3-extras"><span class="toc-num">3C</span> 写真掲載・保存</a></li>
+        <li><a href="#step4"><span class="toc-num">4</span> 技術資料で確認</a></li>
+        <li><a href="#faq"><span class="toc-num">？</span> よくある質問</a></li>
+      </ul>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="guide-main">
+      <!-- モバイル用折りたたみ目次 -->
+      <details class="guide-mobile-toc">
+        <summary>📑 このページの目次を開く</summary>
+        <div class="guide-mobile-toc-links">
+          <a href="#prep">入力前の準備</a>
+          <a href="#step1">1. イベント選択</a>
+          <a href="#deadlines">2つの締切</a>
+          <a href="#step2">2. 名前選択</a>
+          <a href="#step3-profile">3A. プロフィール</a>
+          <a href="#step3-setlist">3B. セットリスト</a>
+          <a href="#step3-extras">3C. 写真・保存</a>
+          <a href="#step4">4. 確認</a>
+          <a href="#faq">よくある質問</a>
+        </div>
+      </details>
+
+      <!-- Hero -->
+      <section class="g-hero">
+        <div class="g-hero-badge">🎤 出演者向けガイド</div>
+        <h1>セットリスト入力ガイド</h1>
+        <p class="g-hero-lead">
+          スマホ・PCから<strong>3ステップ（約3〜5分）</strong>でプロフィールとセットリストを提出できます。<br>
+          締切前であれば、保存したあとでも何度でも修正できます。
+        </p>
+        <div class="g-hero-meta">
+          <span>👥 対象：<strong>イベント出演者</strong></span>
+          <span>⏱️ 所要時間：<strong>約3〜5分</strong></span>
+          <span>📱 対応：<strong>スマホ / PC</strong></span>
+          <span>✏️ 修正：<strong>締切まで何度でもOK</strong></span>
+        </div>
+
+        <div class="g-roadmap">
+          <a href="#step1" class="g-road-item">
+            <span class="g-road-step">STEP 1</span>
+            <span class="g-road-title">イベントを選ぶ</span>
+            <span class="g-road-desc">「受付中」のイベントをタップ</span>
+          </a>
+          <a href="#step2" class="g-road-item">
+            <span class="g-road-step">STEP 2</span>
+            <span class="g-road-title">自分の名前を選ぶ</span>
+            <span class="g-road-desc">一覧から選択（なければ新規）</span>
+          </a>
+          <a href="#step3-profile" class="g-road-item">
+            <span class="g-road-step">STEP 3</span>
+            <span class="g-road-title">入力して「保存する」</span>
+            <span class="g-road-desc">プロフィール・曲・演出を登録</span>
+          </a>
+          <a href="#step4" class="g-road-item">
+            <span class="g-road-step">CHECK</span>
+            <span class="g-road-title">技術資料で確認</span>
+            <span class="g-road-desc">曲名・尺・出番時刻をチェック</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- 入力前の準備 -->
+      <section class="g-section" id="prep">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">✓</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">BEFORE YOU START</div>
+            <h2>入力前に用意しておくもの</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          全部そろっていなくても<strong>途中で保存して後から追記OK</strong>です。まずは手元にあるものから入力しましょう。
+        </p>
+        <div class="g-checklist">
+          <div class="g-check-card">
+            <div class="g-check-card-head">👤 プロフィール情報 <span class="g-tag req">名前のみ必須</span></div>
+            <p>出演者名、Discordユーザー名（<code>@〜</code>の英数字）、X ID、サイリウムカラー、フライヤー用アイコン素材URL</p>
+          </div>
+          <div class="g-check-card">
+            <div class="g-check-card-head">🎵 曲名・尺・種別 <span class="g-tag req">曲名必須</span></div>
+            <p>歌う曲名、おおよその長さ（例：<code>4:30</code>）、演奏種別（オケ / オケ＋サポート / 弾き語り）</p>
+          </div>
+          <div class="g-check-card">
+            <div class="g-check-card-head">🎧 音源URL <span class="g-tag opt">決まり次第でOK</span></div>
+            <p>GigaFile便などにアップロードした伴奏音源の共有リンク（後からの追記もOK）</p>
+          </div>
+          <div class="g-check-card">
+            <div class="g-check-card-head">💡 演出メモ・写真許可 <span class="g-tag opt">任意</span></div>
+            <p>音響・照明・きっかけの希望、当日写真のSNS投稿を許可するかどうか</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 1 -->
+      <section class="g-section" id="step1">
+        <div class="g-sec-head">
+          <span class="g-step-badge">1</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 1</div>
+            <h2>参加するイベントを選ぶ</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          上部メニューの<strong>「出演者」</strong>（またはトップページの「セットリスト入力」）を開き、参加するイベントをタップします。
+        </p>
+
+        <!-- UI Mock: Step 1 -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">performer.html</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-app-nav">
+              <strong>SmileRT</strong>
+              <div class="m-app-nav-links">
+                <span>ホーム</span>
+                <span class="active">出演者 <span class="pin">1</span></span>
+                <span>管理</span>
+                <span>技術資料</span>
+              </div>
+            </div>
+            <div style="text-align:center;font-weight:800;font-size:0.95rem;margin-bottom:0.75rem;">参加するイベントを選択</div>
+
+            <div class="m-event-card pin-ring">
+              <div class="m-event-live">Live</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:0.9rem;">Smile RT Vol.12</div>
+                <div style="font-size:0.74rem;color:var(--text-muted)">2026-10-18 · 8人 · 24曲 · ライブハウス○○</div>
+                <div>
+                  <span class="m-dl-badge open">プロフィール受付中 〜09/30 23:59</span>
+                  <span class="m-dl-badge open">セトリ受付中 〜10/10 23:59</span>
+                  <span class="pin">2</span>
+                </div>
+              </div>
+              <span style="color:var(--text-muted);font-weight:700;">→</span>
+            </div>
+
+            <div class="m-event-card closed">
+              <div class="m-event-live">Live</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:0.9rem;">過去のイベント例</div>
+                <div style="font-size:0.74rem;color:var(--text-muted)">2026-07-18 · 9人 · 37曲</div>
+                <div><span class="m-dl-badge closed">受付終了</span> <span class="pin">3</span></div>
+              </div>
+              <span style="color:var(--text-muted);font-weight:700;">×</span>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div>上部メニューの<strong>「出演者」</strong>からいつでもこの画面を開けます。</div></li>
+          <li><span class="pin">2</span><div>緑色の<strong>「受付中」</strong>バッジがあるイベント（または期限設定なしのイベント）をタップして次へ進みます。</div></li>
+          <li><span class="pin">3</span><div>グレー表示の<strong>「受付終了」</strong>は締切済みです。変更が必要な場合は主催者に連絡してください（個別許可をもらうと編集できるようになります）。</div></li>
+        </ul>
+      </section>
+
+      <!-- 2つの締切の仕組み -->
+      <section class="g-section" id="deadlines">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">⏰</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">IMPORTANT</div>
+            <h2>「プロフィール受付中」と「セトリ受付中」が2つある場合</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          フライヤー・告知画像を早めに作るイベントでは、<strong>プロフィール締切がセトリ締切より先</strong>に設定されていることがあります。<br>
+          曲目がまだ決まっていなくても、先にプロフィールだけ入力して<strong>「保存する」</strong>を押せばOKです！
+        </p>
+
+        <div class="g-timeline">
+          <div class="g-tl-step">
+            <div class="g-tl-phase">① プロフィール締切まで</div>
+            <div class="g-tl-title">まずプロフィールを保存</div>
+            <div class="g-tl-desc">出演者名・SNS・サイリウムカラー・パーカー・アイコン素材を入力して保存。曲は空のままでも保存できます。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">② プロフ締切後 〜 セトリ締切</div>
+            <div class="g-tl-title">曲目・演出を引き続き編集</div>
+            <div class="g-tl-desc">プロフィール欄はロックされますが、<strong>セットリスト・技術リクエスト・写真掲載</strong>はセトリ締切まで自由に追記・修正できます。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">③ 締切後に変更したいとき</div>
+            <div class="g-tl-title">主催者の個別許可で再開</div>
+            <div class="g-tl-desc">主催者に許可をもらうと、入力画面に<strong>黄色い「🔓 変更が許可されています」バナー</strong>が出て、指定期限まで修正できます。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2 -->
+      <section class="g-section" id="step2">
+        <div class="g-sec-head">
+          <span class="g-step-badge">2</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 2</div>
+            <h2>自分の名前を選ぶ（または新規登録する）</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          イベントを選ぶと、そのイベントの出演者一覧が表示されます。<strong>まず一覧に自分の名前があるか探してください。</strong>
+        </p>
+
+        <div class="g-compare">
+          <div class="g-compare-box good">
+            <div class="g-compare-label">✅ 一覧に自分の名前がある場合（Discord登録済みなど）</div>
+            <strong>自分の名前をタップ</strong>してください。すでにある枠にそのまま入力・修正できます。
+          </div>
+          <div class="g-compare-box bad">
+            <div class="g-compare-label">⚠️ 名前があるのに「新しく登録する」を押すと…</div>
+            同じ人が2つ作られる<strong>重複登録</strong>の原因になります。一覧にない場合だけ「+ 新しく登録する」を使ってください。
+          </div>
+        </div>
+
+        <!-- UI Mock: Step 2 -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">performer.html（ステップ2）</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:0.55rem 0.8rem;border:1px solid var(--accent-blue);border-radius:9px;margin-bottom:0.8rem;font-size:0.8rem;">
+              <div><span style="font-size:0.68rem;color:var(--text-muted);display:block;">選択中のイベント</span><strong>Smile RT Vol.12</strong></div>
+              <span style="font-size:0.74rem;color:var(--text-secondary);">変更</span>
+            </div>
+
+            <div class="m-perf-row pin-ring">
+              <span class="m-num-dot">1</span>
+              <span class="m-color-dot" style="background:#38bdf8;"></span>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;">さくら <span class="pin">1</span></div>
+                <div style="font-size:0.73rem;color:var(--text-muted);">夜明けと蛍 / 🎸 少年時代</div>
+              </div>
+              <span style="color:var(--text-muted);">→</span>
+            </div>
+
+            <div class="m-perf-row">
+              <span class="m-num-dot">2</span>
+              <span class="m-color-dot" style="background:#f59e0b;"></span>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;">ゆうき</div>
+                <div style="font-size:0.73rem;color:var(--text-muted);">曲なし</div>
+                <span class="m-dl-badge partial">セトリのみ編集可（プロフィール受付終了）</span> <span class="pin">2</span>
+              </div>
+              <span style="color:var(--text-muted);">→</span>
+            </div>
+
+            <div class="m-dashed-btn pin-ring" style="margin-top:0.7rem;">
+              + 新しく登録する <span class="pin">3</span>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>一覧に名前がある場合</strong>：自分の行をタップして編集画面へ進みます（Discordの <code>#出演者登録</code> から登録した方はすでにここに表示されます）。</div></li>
+          <li><span class="pin">2</span><div>プロフィールだけ締め切られている期間などは、編集できる範囲が黄色バッジで表示されます。</div></li>
+          <li><span class="pin">3</span><div><strong>一覧に自分の名前がない場合だけ</strong>、一番下の「+ 新しく登録する」をタップしてください。</div></li>
+        </ul>
+
+        <div class="g-callout info">
+          <div class="g-callout-title">💡 うっかり「新しく登録する」から入力してしまっても安心</div>
+          保存するときに同じ「Discord ユーザー名」や「出演者名」がすでに一覧にあれば、自動で<strong>「既存のデータに統合して保存しますか？」</strong>と確認画面が出ます。「OK」を押せば重複せずに統合されます。
+        </div>
+      </section>
+
+      <!-- STEP 3A: プロフィール -->
+      <section class="g-section" id="step3-profile">
+        <div class="g-sec-head">
+          <span class="g-step-badge">3A</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 3 — PROFILE</div>
+            <h2>プロフィールを入力する</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          上から順にプロフィールを入力します。<strong>必須は「出演者名」だけ</strong>ですが、サイリウムカラーやSNSも入れておくと告知や照明演出に役立ちます。
+        </p>
+
+        <!-- UI Mock: Profile -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">input.html（プロフィール欄）</span>
+            <span class="ui-mock-tag">記入例</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-form-box">
+              <div style="font-weight:800;font-size:0.95rem;margin-bottom:0.7rem;">プロフィール</div>
+              <div class="m-field">
+                <label>出演者名 <span style="color:var(--g-err);">*</span> <span class="pin">1</span></label>
+                <div class="m-fake-input">さくら</div>
+              </div>
+              <div class="m-form-grid">
+                <div class="m-field">
+                  <label>Discord ユーザー名 <span class="pin">2</span></label>
+                  <div class="m-fake-input">sakura_sing</div>
+                  <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">表示名ではなく「@〜」の後ろの英数字</div>
+                </div>
+                <div class="m-field">
+                  <label>X (Twitter) ID</label>
+                  <div class="m-fake-input">@sakura_music</div>
+                </div>
+              </div>
+              <div class="m-form-grid">
+                <div class="m-field">
+                  <label>サイリウムカラー <span class="pin">3</span></label>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <span style="width:36px;height:32px;border-radius:6px;background:#38bdf8;border:1px solid var(--border-color);flex-shrink:0;"></span>
+                    <div class="m-fake-input" style="flex:1;">#38bdf8（水色でもOK）</div>
+                  </div>
+                </div>
+                <div class="m-field">
+                  <label>パーカーサイズ</label>
+                  <div class="m-fake-input">L</div>
+                </div>
+              </div>
+              <div class="m-field" style="margin-bottom:0;">
+                <label>フライヤー アイコン素材URL <span class="pin">4</span></label>
+                <div class="m-fake-input">https://xgf.nu/xxxxx</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="g-compare">
+          <div class="g-compare-box good">
+            <div class="g-compare-label">✅ Discord ユーザー名の正しい例</div>
+            <code>sakura_sing</code>（プロフィールの <code>@sakura_sing</code> の部分）<br>
+            → Discord登録やリマインド通知と自動で照合されます。
+          </div>
+          <div class="g-compare-box bad">
+            <div class="g-compare-label">❌ 間違えやすい例</div>
+            <code>さくら🌸@ライブ予定</code>（サーバー上の表示名・ニックネーム）<br>
+            → 自動照合がうまく動かないことがあります。
+          </div>
+        </div>
+
+        <div class="g-table-wrap">
+          <table class="g-table">
+            <thead>
+              <tr><th>項目</th><th>要否</th><th>入力のポイント</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pin">1</span> 出演者名</td>
+                <td><span class="g-tag req">必須</span></td>
+                <td>フライヤーやタイムテーブルに載るステージネーム。</td>
+              </tr>
+              <tr>
+                <td><span class="pin">2</span> Discord ユーザー名</td>
+                <td><span class="g-tag rec">推奨</span></td>
+                <td>プロフィールの <code>@</code> の後ろの英数字。<code>#出演者登録</code> と自動連携します。</td>
+              </tr>
+              <tr>
+                <td>X (Twitter) ID</td>
+                <td><span class="g-tag opt">任意</span></td>
+                <td>告知でのメンションや出演者紹介に使います（例：<code>@username</code>）。</td>
+              </tr>
+              <tr>
+                <td><span class="pin">3</span> サイリウムカラー</td>
+                <td><span class="g-tag rec">推奨</span></td>
+                <td>左の色枠から選ぶか、「赤」「パステルピンク」など色名で書いてもOK。照明スタッフの参考にもなります。</td>
+              </tr>
+              <tr>
+                <td>パーカーサイズ</td>
+                <td><span class="g-tag opt">該当回のみ</span></td>
+                <td>S〜XXLから選択。パーカー企画がないイベントは <code>--</code> のままでOK。</td>
+              </tr>
+              <tr>
+                <td><span class="pin">4</span> アイコン素材URL</td>
+                <td><span class="g-tag opt">任意</span></td>
+                <td>フライヤーに使う画像を GigaFile便・Googleドライブ等にアップして共有リンクを貼り付け。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- STEP 3B: セットリスト -->
+      <section class="g-section" id="step3-setlist">
+        <div class="g-sec-head">
+          <span class="g-step-badge">3B</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 3 — SETLIST</div>
+            <h2>セットリスト（曲・音源・演出）を入力する</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          演奏する曲を1曲ずつ入力します。2曲以上あるときは曲カードの下にある<strong>「+ 曲を追加する」</strong>を押して増やせます（右上の <code>✕</code> で削除可能、最低1曲必要）。
+        </p>
+
+        <h3 class="g-h3">🎸 まずは「種別」を選ぼう（タップして画面を比較）</h3>
+        <p class="g-p">
+          曲の<strong>「種別」</strong>を選ぶと、演奏スタイルに合わせて必要な入力欄だけが自動で表示されます。下のタブを押して違いを確認してみてください。
+        </p>
+
+        <!-- Interactive Song Type Tabs -->
+        <div class="g-tabs" role="tablist" data-tab-group="song-type">
+          <button type="button" class="g-tab-btn active" role="tab" aria-selected="true" data-tab-target="st-oke">🎵 オケ（通常の歌唱）</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="st-support">🎹 オケ＋サポート演奏</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="st-acoustic">🎸 弾き語り</button>
+        </div>
+
+        <!-- Tab 1: オケ -->
+        <div class="g-tab-panel active" id="st-oke" data-tab-panel="song-type">
+          <div class="ui-mock">
+            <div class="ui-mock-bar">
+              <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+              <span class="ui-mock-url">1曲目 — 種別「オケ」を選んだとき</span>
+              <span class="ui-mock-tag">一番多いパターン</span>
+            </div>
+            <div class="ui-mock-body">
+              <div class="m-form-box">
+                <span class="g-tag rec" style="margin-bottom:0.5rem;">1曲目</span>
+                <div class="m-field">
+                  <label>楽曲名 <span style="color:var(--g-err);">*</span> <span class="pin">1</span></label>
+                  <div class="m-fake-input">夜明けと蛍</div>
+                </div>
+                <div class="m-form-grid-3">
+                  <div class="m-field">
+                    <label>種別 <span class="pin">2</span></label>
+                    <div class="m-fake-input">オケ ▾</div>
+                  </div>
+                  <div class="m-field">
+                    <label>曲の尺 <span class="pin">3</span></label>
+                    <div class="m-fake-input">5:10</div>
+                  </div>
+                  <div class="m-field">
+                    <label>🎤 マイク本数</label>
+                    <div class="m-fake-input">1本 ▾</div>
+                  </div>
+                </div>
+                <div class="m-field">
+                  <label>音源アップロード <span class="pin">4</span></label>
+                  <div style="font-size:0.8rem;margin-bottom:4px;">🔘 あり　⚪ なし</div>
+                  <div class="m-fake-input">https://xgf.nu/yoake_oke</div>
+                </div>
+                <div class="m-form-grid">
+                  <div class="m-field">
+                    <label>🔊 音響メモ <span class="pin">5</span></label>
+                    <div class="m-fake-input">リバーブ少し強め</div>
+                  </div>
+                  <div class="m-field">
+                    <label>💡 照明メモ</label>
+                    <div class="m-fake-input">朝焼けイメージで青→オレンジ</div>
+                  </div>
+                </div>
+                <div class="m-field">
+                  <label>🎬 きっかけメモ</label>
+                  <div class="m-fake-input">MCでタイトルコール後にスタート</div>
+                </div>
+                <div class="m-field" style="margin-bottom:0;">
+                  <label>📋 運営への要望</label>
+                  <div class="m-fake-input">キー -2 の音源です</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="g-p" style="font-size:0.85rem;">伴奏音源（カラオケ）を流して歌う通常のスタイルです。コラボで2人以上歌うときは<strong>マイク本数</strong>を人数分に増やしてください。</p>
+        </div>
+
+        <!-- Tab 2: オケ＋サポート演奏 -->
+        <div class="g-tab-panel" id="st-support" data-tab-panel="song-type">
+          <div class="ui-mock">
+            <div class="ui-mock-bar">
+              <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+              <span class="ui-mock-url">1曲目 — 種別「オケ＋サポート演奏」を選んだとき</span>
+              <span class="ui-mock-tag">追加欄が出現</span>
+            </div>
+            <div class="ui-mock-body">
+              <div class="m-form-box">
+                <div class="m-form-grid">
+                  <div class="m-field"><label>楽曲名 *</label><div class="m-fake-input">天体観測</div></div>
+                  <div class="m-field"><label>種別</label><div class="m-fake-input">オケ＋サポート演奏 ▾</div></div>
+                </div>
+                <div class="m-inst-box support pin-ring">
+                  <div style="font-size:0.74rem;color:var(--g-orange);font-weight:700;margin-bottom:0.45rem;">🎹 オケ音源を流しながら生楽器を演奏する場合の入力欄です</div>
+                  <div class="m-form-grid">
+                    <div class="m-field">
+                      <label>🎹 サポート楽器</label>
+                      <div class="m-fake-input">エレキギター</div>
+                      <div class="m-chip-row">
+                        <span class="m-chip active">✓ エレキギター</span>
+                        <span class="m-chip">+ エレキピアノ</span>
+                        <span class="m-chip">+ キーボード</span>
+                        <span class="m-chip">+ ベース</span>
+                      </div>
+                    </div>
+                    <div class="m-field">
+                      <label>👤 サポート奏者</label>
+                      <div class="m-fake-input">たろう（本人が弾くなら空欄）</div>
+                    </div>
+                  </div>
+                  <div class="m-field" style="margin-bottom:0;">
+                    <label>借りたい機材</label>
+                    <div class="m-fake-input">ギターアンプ、シールド</div>
+                  </div>
+                </div>
+                <div class="m-field" style="margin-bottom:0;">
+                  <label>音源アップロード（オケ音源もここから提出！）</label>
+                  <div class="m-fake-input">https://xgf.nu/tentai_oke</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="g-p" style="font-size:0.85rem;">
+            オケ音源を流しつつ、ギターやキーボード等の生楽器を重ねる場合はこちら！<strong>ワンタップで楽器を選べるボタン</strong>が出ます。音響メモに書かなくても、技術資料のタイムテーブルにオレンジ枠で分かりやすく表示されます。<strong>オケ音源のURLも忘れず提出してください。</strong>
+          </p>
+        </div>
+
+        <!-- Tab 3: 弾き語り -->
+        <div class="g-tab-panel" id="st-acoustic" data-tab-panel="song-type">
+          <div class="ui-mock">
+            <div class="ui-mock-bar">
+              <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+              <span class="ui-mock-url">1曲目 — 種別「弾き語り」を選んだとき</span>
+              <span class="ui-mock-tag">追加欄が出現</span>
+            </div>
+            <div class="ui-mock-body">
+              <div class="m-form-box">
+                <div class="m-form-grid">
+                  <div class="m-field"><label>楽曲名 *</label><div class="m-fake-input">少年時代</div></div>
+                  <div class="m-field"><label>種別</label><div class="m-fake-input">弾き語り ▾</div></div>
+                </div>
+                <div class="m-inst-box pin-ring">
+                  <div style="font-size:0.74rem;color:var(--g-ok);font-weight:700;margin-bottom:0.45rem;">🎸 弾き語りで使う楽器を入力してください</div>
+                  <div class="m-field">
+                    <label>🎸 使用楽器</label>
+                    <div class="m-fake-input">アコギ</div>
+                    <div class="m-chip-row">
+                      <span class="m-chip active">✓ アコギ</span>
+                      <span class="m-chip">+ エレキギター</span>
+                      <span class="m-chip">+ キーボード</span>
+                      <span class="m-chip">+ ピアノ</span>
+                    </div>
+                  </div>
+                  <div class="m-field" style="margin-bottom:0;">
+                    <label>借りたい機材</label>
+                    <div class="m-fake-input">椅子、譜面台、シールド</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="g-p" style="font-size:0.85rem;">
+            オケを使わず生楽器だけで弾き語りする場合はこちらを選びます。技術資料のタイムテーブルに緑枠で強調表示され、PAスタッフが転換・マイク準備をしやすくなります。
+          </p>
+        </div>
+
+        <h3 class="g-h3">🎧 音源URLの提出手順（3ステップ）</h3>
+        <div class="g-timeline">
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 1</div>
+            <div class="g-tl-title">音源をアップロード</div>
+            <div class="g-tl-desc">GigaFile便・Googleドライブ等に音源ファイルをアップします（保持期限は長め・リンク共有ONがおすすめ）。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 2</div>
+            <div class="g-tl-title">「あり」を選ぶ</div>
+            <div class="g-tl-desc">曲カードの「音源アップロード」で <strong>あり</strong> を選ぶと、URL入力欄が表示されます。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">STEP 3</div>
+            <div class="g-tl-title">URLを貼り付けて保存</div>
+            <div class="g-tl-desc">コピーしたURLを貼り付け、最後に画面下の「保存する」を押して完了！</div>
+          </div>
+        </div>
+
+        <h3 class="g-h3">📝 迷いやすい項目の書き方・記入例</h3>
+        <div class="g-table-wrap">
+          <table class="g-table">
+            <thead>
+              <tr><th>項目</th><th>要否</th><th>書き方・具体例（迷ったら空欄でOK）</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pin">1</span> 楽曲名</td>
+                <td><span class="g-tag req">必須</span></td>
+                <td>正式な曲名を入力。メドレーの場合は「メドレー（曲A→曲B）」のように書くと親切です。</td>
+              </tr>
+              <tr>
+                <td><span class="pin">3</span> 曲の尺</td>
+                <td><span class="g-tag rec">推奨</span></td>
+                <td><code>4:30</code> や <code>4分30秒</code> のどちらでも自動認識されます。空欄だとタイムテーブル上は仮で5:00計算になります。</td>
+              </tr>
+              <tr>
+                <td>🎤 マイク本数</td>
+                <td><span class="g-tag rec">推奨</span></td>
+                <td>0〜8本から選択。ソロ歌唱は <code>1本</code>、デュエット・コラボなら人数分を指定してください。</td>
+              </tr>
+              <tr>
+                <td><span class="pin">5</span> 🔊 音響メモ</td>
+                <td><span class="g-tag opt">任意</span></td>
+                <td>PA（音響）スタッフ向け。「リバーブ強め」「ボーカル大きめ」「オケとハモリ入りの音源です」など。</td>
+              </tr>
+              <tr>
+                <td>💡 照明メモ</td>
+                <td><span class="g-tag opt">任意</span></td>
+                <td>照明スタッフ向け。「暗転スタート」「サビで赤に」「青と白で明るい雰囲気」など。お任せなら空欄でOK。</td>
+              </tr>
+              <tr>
+                <td>🎬 きっかけメモ</td>
+                <td><span class="g-tag opt">任意</span></td>
+                <td>いつ曲を流し始めるか。「MCでタイトルコール後」「板付き（ステージに立って合図）」「前の曲から続けて」など。</td>
+              </tr>
+              <tr>
+                <td>📋 運営への要望</td>
+                <td><span class="g-tag opt">任意</span></td>
+                <td>コラボ相手の名前、キー変更の共有、その他スタッフに伝えたいこと全般。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- STEP 3C: その他＆保存 -->
+      <section class="g-section" id="step3-extras">
+        <div class="g-sec-head">
+          <span class="g-step-badge">3C</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 3 — SAVE</div>
+            <h2>技術リクエスト・写真掲載を選んで「保存する」</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          セットリストの下にある残り2つの項目を確認し、最後に<strong>画面一番下に固定されている黒い「保存する」ボタン</strong>を押して完了です！
+        </p>
+
+        <!-- UI Mock: Extras + Save -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">input.html（ページ下部）</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-form-box" style="margin-bottom:0.7rem;">
+              <div style="font-weight:700;font-size:0.85rem;margin-bottom:0.4rem;">🔧 技術リクエスト <span class="pin">1</span></div>
+              <div class="m-fake-input">1曲目と2曲目の間にMCを1分ほど入れます</div>
+            </div>
+            <div class="m-form-box" style="margin-bottom:0.7rem;">
+              <div style="font-weight:700;font-size:0.85rem;margin-bottom:0.4rem;">📷 写真掲載について <span class="pin">2</span></div>
+              <div style="font-size:0.82rem;margin-bottom:0.45rem;">☑️ 当日カメラマンが撮影した写真のSNS投稿を許可する</div>
+              <div class="m-fake-input">横顔・引きの写真ならOKです！</div>
+            </div>
+            <div class="m-form-box" style="margin-bottom:0.35rem;">
+              <div style="font-weight:700;font-size:0.82rem;margin-bottom:0.35rem;">入力プレビュー <span class="pin">3</span></div>
+              <div style="font-size:0.78rem;display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span class="m-num-dot" style="width:20px;height:20px;font-size:0.65rem;">1</span>
+                <strong>夜明けと蛍</strong>
+                <span class="g-tag rec">オケ</span>
+                <span style="color:var(--text-muted);font-family:var(--font-mono);">5:10</span>
+              </div>
+            </div>
+            <div class="m-save-bar">
+              <div class="m-save-btn pin-ring">保存する <span class="pin">4</span></div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>技術リクエスト</strong>：曲ごとではなく「自分のステージ全体」に関わる演出要望やMCの予定を書きます（任意）。</div></li>
+          <li><span class="pin">2</span><div><strong>写真掲載について</strong>：当日カメラマンが撮った写真をSNSに載せてOKならチェックを入れます。顔出しNG・横顔のみOKなどの条件は「カメラマンへの一言」へ。</div></li>
+          <li><span class="pin">3</span><div><strong>入力プレビュー</strong>：入力中の曲目・種別・尺がリアルタイムでまとまって表示されるので、誤字や漏れを確認できます。</div></li>
+          <li><span class="pin">4</span><div><strong>「保存する」ボタン</strong>：タップして「保存しました」と緑のメッセージが出たら登録完了です！</div></li>
+        </ul>
+
+        <div class="g-callout danger">
+          <div class="g-callout-title">⚠️ 「保存する」を押さずに閉じると入力が消えます</div>
+          自動保存ではありません。入力の途中でも、一度「保存する」を押しておくと安心です。
+        </div>
+      </section>
+
+      <!-- STEP 4: 技術資料で確認 -->
+      <section class="g-section" id="step4">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">4</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">CHECK YOUR TIMETABLE</div>
+            <h2>「技術資料」で自分の出番時刻と内容を確認する</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          保存した内容は<strong>リアルタイムで「技術資料」ページに反映</strong>されます。<br>
+          上部メニューの<strong>「技術資料」</strong>を開いてイベントを選ぶと、全体のタイムテーブル上で<strong>自分の曲頭（開始予定時刻）・曲名・尺・演出メモ</strong>が正しく載っているか確認できます。
+        </p>
+
+        <div class="g-callout ok">
+          <div class="g-callout-title">🎶 当日の準備にもそのまま使えます</div>
+          「技術資料」ページはパスワード不要で見られます。本番の出番時刻やリハ時間（「リハ時間」トグルON時）をスマホでチェックして、ステージ準備に役立ててください！
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="g-section" id="faq">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">？</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">FAQ</div>
+            <h2>よくある質問</h2>
+          </div>
+        </div>
+
+        <div class="g-faq-list">
+          <details class="g-faq" open>
+            <summary>入力を間違えた・あとから曲を変更したいときは？</summary>
+            <div class="g-faq-body">
+              「出演者」ページから同じイベント → <strong>自分の名前</strong> を選ぶと、前回保存した内容が読み込まれてそのまま編集できます。直したら忘れずに画面下の<strong>「保存する」</strong>を押してください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>曲がまだ決まっていないけど、プロフィール締切が近い！</summary>
+            <div class="g-faq-body">
+              曲名が空のままでも<strong>プロフィールだけ先に保存できます</strong>。まずは出演者名・SNS・サイリウムカラー・アイコン素材などを入れて「保存する」を押し、曲目が決まったらセトリ締切までに追記してください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>「受付終了」になっていて入力・修正ができない</summary>
+            <div class="g-faq-body">
+              主催者が設定した締切日時を過ぎています。急な変更が必要な場合は主催者にご連絡ください。主催者が管理画面から<strong>「個別変更許可」</strong>を出すと、入力画面に黄色い許可バナーが出て期限内だけ編集できるようになります。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>「オケ＋サポート演奏」と「弾き語り」はどう使い分ける？</summary>
+            <div class="g-faq-body">
+              <strong>伴奏音源（オケ）を流しながら生楽器も弾く</strong>なら「オケ＋サポート演奏」、<strong>オケを使わず生楽器だけ</strong>で歌うなら「弾き語り」、<strong>オケ音源だけ</strong>なら「オケ」を選んでください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>Discordの #出演者登録 で登録したのに一覧に名前がない</summary>
+            <div class="g-faq-body">
+              同期に少し時間がかかることがあります。ブラウザを<strong>再読み込み（リロード）</strong>してみてください。それでも表示されない場合は主催者にお問い合わせください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>音源URLはどのサービスを使えばいい？</summary>
+            <div class="g-faq-body">
+              <strong>GigaFile便</strong>や<strong>Googleドライブ</strong>など、スタッフがURLからダウンロードできるサービスならOKです。Googleドライブを使う場合は共有設定を「リンクを知っている全員」にしてください。
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Bottom CTA -->
+      <section class="g-bottom-cta">
+        <h3>準備ができたら入力をはじめましょう！</h3>
+        <p>迷ったときは、いつでもこのガイドに戻って確認できます。</p>
+        <div class="g-cta-actions">
+          <a href="performer.html" class="btn btn-primary">出演者ポータルを開く →</a>
+          <a href="view.html" class="btn btn-secondary">技術資料を確認する</a>
+        </div>
+      </section>
+
+      <footer class="g-footer">
+        SmileRT LIVE Manager — 出演者ガイド
+      </footer>
+    </main>
+  </div>
+
+  <script src="js/guide.js"></script>
 </body>
 </html>

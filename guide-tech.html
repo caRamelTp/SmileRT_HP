@@ -4,78 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>技術資料ガイド — SmileRT LIVE Manager</title>
-  <meta name="description" content="SmileRT 技術資料ページの見方ガイド — PA・照明・会場スタッフ向け">
+  <meta name="description" content="SmileRT 技術資料ページの見方と現場活用ガイド — PA・照明・会場スタッフ・MC・カメラマン向け">
   <link rel="stylesheet" href="css/style.css">
-  <style>
-    body { background: #f8fafc; }
-    .guide-wrapper { max-width: 900px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-    .guide-hero { text-align: center; padding: 3rem 0 2rem; }
-    .guide-hero h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: 0.5rem; }
-    .guide-hero p { color: #6b7280; font-size: 1.05rem; }
-
-    .guide-section { margin-bottom: 3.5rem; }
-    .guide-section h2 {
-      display: flex; align-items: center; gap: 0.75rem;
-      font-size: 1.4rem; font-weight: 800; margin-bottom: 1.2rem;
-      padding-bottom: 0.6rem; border-bottom: 2px solid #e5e7eb;
-    }
-    .step-num {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 40px; height: 40px; border-radius: 50%;
-      background: linear-gradient(135deg, #0ea5e9, #0284c7);
-      color: #fff; font-weight: 800; font-size: 1.1rem; flex-shrink: 0;
-    }
-    .guide-desc { color: #374151; font-size: 0.95rem; line-height: 1.7; margin-bottom: 1rem; }
-    .guide-desc strong { color: #1f2937; }
-
-    .annotated-img {
-      width: 100%;
-      border-radius: 12px; overflow: hidden;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.1); border: 1px solid #e5e7eb;
-    }
-    .annotated-img img { width: 100%; display: block; }
-
-    .tip-box {
-      background: linear-gradient(135deg, #eff6ff, #f0fdf4);
-      border: 1px solid #bfdbfe; border-radius: 12px;
-      padding: 1rem 1.2rem; margin-top: 1rem;
-      font-size: 0.88rem; color: #1e40af; line-height: 1.6;
-    }
-    .tip-box::before { content: '💡 '; font-size: 1rem; }
-
-    .warn-box {
-      background: linear-gradient(135deg, #fef3c7, #fff7ed);
-      border: 1px solid #fcd34d; border-radius: 12px;
-      padding: 1rem 1.2rem; margin-top: 1rem;
-      font-size: 0.88rem; color: #92400e; line-height: 1.6;
-    }
-    .warn-box::before { content: '⚠️ '; font-size: 1rem; }
-
-    .guide-divider {
-      height: 2px; background: linear-gradient(90deg, transparent, #d1d5db, transparent);
-      margin: 3rem 0;
-    }
-
-    .feature-list { list-style: none; padding: 0; margin: 1rem 0; }
-    .feature-list li {
-      padding: 0.6rem 0; border-bottom: 1px solid #f3f4f6;
-      font-size: 0.92rem; color: #374151;
-      display: flex; align-items: flex-start; gap: 0.5rem;
-    }
-    .feature-list li::before { content: '▸'; color: #0ea5e9; font-weight: 700; flex-shrink: 0; }
-
-    .col-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0.8rem; }
-    .col-table th { padding: 8px 12px; text-align: left; border-bottom: 2px solid #d1d5db; background: #f3f4f6; }
-    .col-table td { padding: 6px 12px; border-bottom: 1px solid #e5e7eb; }
-    .col-table td:first-child { font-weight: 600; white-space: nowrap; }
-
-    @media (max-width: 640px) {
-      .guide-hero h1 { font-size: 1.6rem; }
-      .guide-section h2 { font-size: 1.15rem; }
-    }
-  </style>
+  <link rel="stylesheet" href="css/guide.css">
+  <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
 </head>
-<body>
+<body class="guide-body" data-guide="tech">
   <header class="site-header">
     <div class="container">
       <a href="index.html" class="site-logo"><span>SmileRT</span></a>
@@ -88,264 +22,689 @@
     </div>
   </header>
 
-  <div class="guide-wrapper">
-    <!-- Hero -->
-    <div class="guide-hero">
-      <h1>📊 技術資料ガイド</h1>
-      <p>PA・照明・会場スタッフ向け — 技術資料ページの見方と活用方法</p>
-    </div>
-
-    <!-- ===== 概要 ===== -->
-    <h2 style="font-size:1.6rem; font-weight:800; color:#0284c7; margin-bottom:0.5rem;">
-      🎛️ 技術資料ページとは
-    </h2>
-    <p class="guide-desc" style="margin-bottom: 2rem;">
-      技術資料ページには、イベントの <strong>タイムテーブル・スケジュール・出演者情報</strong> がすべてまとまっています。<br>
-      <strong>パスワード不要</strong> で誰でもアクセスできるので、PA・照明・会場スタッフへのURL共有に最適です。
-    </p>
-
-    <!-- STEP 1: アクセス & イベント選択 -->
-    <div class="guide-section">
-      <h2><span class="step-num">1</span> アクセス ＆ イベント選択</h2>
-      <p class="guide-desc">
-        ナビゲーションの <strong>「技術資料」</strong> をタップするとページが開きます。<br>
-        上部のドロップダウンから <strong>確認したいイベント</strong> を選択してください。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_tech_overview.png" alt="技術資料：イベント選択とスケジュール">
+  <!-- ガイド共通サブバー -->
+  <div class="guide-subbar">
+    <div class="guide-subbar-inner">
+      <nav class="guide-switcher" aria-label="ガイド切り替え">
+        <a href="guide.html">📖 出演者ガイド</a>
+        <a href="guide-tech.html" class="active">📊 技術資料ガイド</a>
+        <a href="guide-admin.html">🛠️ 運営ガイド</a>
+      </nav>
+      <div class="guide-subbar-actions">
+        <button type="button" class="g-theme-btn" onclick="toggleGuideTheme()" aria-label="テーマ切替">
+          <span id="guideThemeIcon">🌙</span><span id="guideThemeLabel">ダーク</span>
+        </button>
+        <a href="view.html" class="g-launch-btn">技術資料を開く →</a>
       </div>
-
-      <div class="tip-box">
-        URLにイベントIDを含めて共有すれば、開いた時点で自動的にそのイベントが選択されます。
-      </div>
-    </div>
-
-    <!-- STEP 2: スケジュール & サマリー -->
-    <div class="guide-section">
-      <h2><span class="step-num">2</span> スケジュール ＆ サマリー</h2>
-      <p class="guide-desc">
-        イベントを選択すると、まず <strong>当日のスケジュール</strong> と <strong>サマリー</strong> が表示されます。
-      </p>
-
-      <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:0.8rem; margin-top:1.5rem;">📅 スケジュール欄</h3>
-      <table class="col-table">
-        <thead><tr><th>項目</th><th>内容</th></tr></thead>
-        <tbody>
-          <tr><td>会場入り</td><td>スタッフの集合時間</td></tr>
-          <tr><td>リハ開始 / 終了</td><td>リハーサルの時間帯</td></tr>
-          <tr><td>顔合わせ</td><td>出演者顔合わせの時刻</td></tr>
-          <tr><td>オープン</td><td>開場時刻（お客さん入場）</td></tr>
-          <tr><td>スタート</td><td>開演時刻（ライブ開始）</td></tr>
-          <tr><td>交流会開始 / 終了</td><td>交流会の時間帯</td></tr>
-          <tr><td>完全撤収</td><td>撤収完了の目標時刻</td></tr>
-        </tbody>
-      </table>
-
-      <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:0.8rem; margin-top:1.5rem;">📋 サマリー欄</h3>
-      <ul class="feature-list">
-        <li><strong>日付・会場</strong> — イベントの基本情報</li>
-        <li><strong>出演者数</strong> — 登録されている出演者の人数</li>
-        <li><strong>全曲数</strong> — 全出演者の合計曲数</li>
-        <li><strong>総尺</strong> — 全曲の合計時間（休憩含まず）</li>
-        <li><strong>弾き語り / オケ＋サポート曲数</strong> — 生演奏のある曲が含まれる場合、それぞれの曲数バッジを表示</li>
-      </ul>
-    </div>
-
-    <!-- STEP 3: タイムテーブル -->
-    <div class="guide-section">
-      <h2><span class="step-num">3</span> タイムテーブルの見方</h2>
-      <p class="guide-desc">
-        全出演者の曲が <strong>時系列順</strong> に並んだタイムテーブルです。<br>
-        横スクロールで全列を確認できます。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_tech_timetable.png" alt="技術資料：タイムテーブル">
-      </div>
-
-      <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:0.8rem; margin-top:1.5rem;">📊 各列の説明</h3>
-      <table class="col-table">
-        <thead><tr><th>列名</th><th>内容</th></tr></thead>
-        <tbody>
-          <tr><td>曲順</td><td>全体の通し番号</td></tr>
-          <tr><td>時間</td><td>各曲の開始〜終了時刻（開演時間から自動計算）</td></tr>
-          <tr><td>演者名</td><td>出演者名（サイリウムカラー付き）</td></tr>
-          <tr><td>曲名</td><td>楽曲名</td></tr>
-          <tr><td>生演奏</td><td>弾き語り（緑）／オケ＋サポート演奏（オレンジ・点線枠）の場合に種別・使用楽器・サポート奏者・借りたい機材を表示。行の色でも区別</td></tr>
-          <tr><td>プロンプト</td><td>曲の出だし・きっかけの説明</td></tr>
-          <tr><td>音響</td><td>音響の演出リクエスト</td></tr>
-          <tr><td>照明</td><td>照明の演出リクエスト</td></tr>
-          <tr><td>きっかけ</td><td>MCからの転換きっかけ</td></tr>
-          <tr><td>運営への要望</td><td>その他の要望</td></tr>
-          <tr><td>マイク</td><td>使用マイク本数</td></tr>
-          <tr><td>曲尺</td><td>曲の長さ（分:秒）</td></tr>
-          <tr><td>完成音源</td><td>音源提出ステータス（受け取り済み / 完成済み）</td></tr>
-          <tr><td>音源確認</td><td>音源チェック済みかの確認</td></tr>
-          <tr><td>はれむぅ確認</td><td>最終確認ステータス</td></tr>
-        </tbody>
-      </table>
-
-      <div class="tip-box">
-        タイムテーブル内の <strong>黄色い行</strong> は「休憩」や「交流会」などの特殊スロットです。
-      </div>
-    </div>
-
-    <!-- STEP 3.5: リハ時間 -->
-    <div class="guide-section">
-      <h2 style="border-color:#8b5cf6;">
-        <span class="step-num" style="background:linear-gradient(135deg,#8b5cf6,#7c3aed);">⏱️</span>
-        リハ時間の表示
-      </h2>
-      <p class="guide-desc">
-        イベントに <strong>リハ開始時刻</strong> が設定されている場合、タイムテーブル上部に <strong>「リハ時間」トグルボタン</strong> が表示されます。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_tech_rehearsal.png" alt="技術資料：リハ時間トグル">
-      </div>
-
-      <ul class="feature-list">
-        <li>トグルをONにすると、タイムテーブルに <strong>「リハ時間」列</strong> が追加されます</li>
-        <li>リハ開始時刻 + 曲尺の累積から <strong>リハーサルの実時刻</strong> が自動計算されます</li>
-        <li>本番とは別のタイムスケジュールでリハの進行を把握できます</li>
-      </ul>
-    </div>
-
-    <!-- STEP 3.6: 表示列フィルター -->
-    <div class="guide-section">
-      <h2 style="border-color:#10b981;">
-        <span class="step-num" style="background:linear-gradient(135deg,#10b981,#059669);">📋</span>
-        表示列のカスタマイズ
-      </h2>
-      <p class="guide-desc">
-        <strong>「📋 表示列」ボタン</strong> をクリックすると、表示したい列をチェックボックスで個別にON/OFFできるパネルが開きます。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_tech_colfilter.png" alt="技術資料：表示列フィルター">
-      </div>
-
-      <ul class="feature-list">
-        <li>必要な列だけを表示して、画面を見やすくカスタマイズ</li>
-        <li>設定は <strong>ブラウザに自動保存</strong> されるため、次回以降も設定が維持されます</li>
-        <li>PA担当は音響列を重点表示、照明担当は照明列を重点表示…といった使い分けに最適</li>
-      </ul>
-    </div>
-
-    <!-- STEP 4: 出演者詳細 -->
-    <div class="guide-section">
-      <h2><span class="step-num">4</span> 出演者詳細</h2>
-      <p class="guide-desc">
-        タイムテーブルの下には、各出演者ごとの <strong>詳細カード</strong> が表示されます。<br>
-        出演者個別の情報をまとめて確認したい場合に便利です。
-      </p>
-
-      <div class="annotated-img">
-        <img src="guide/new_tech_detail.png" alt="技術資料：出演者詳細カード">
-      </div>
-
-      <ul class="feature-list">
-        <li><strong>出演者名</strong>・サイリウムカラー・パーカーサイズ</li>
-        <li><strong>SNSアカウント</strong>（X / Discord）</li>
-        <li><strong>セットリスト</strong> — 曲名・オケ/オケ＋サポート/弾き語り・尺</li>
-        <li><strong>演出リクエスト</strong> — 音響・照明・きっかけ・要望の詳細</li>
-        <li><strong>音源URL</strong> — アップロード済みの音源リンク</li>
-        <li><strong>技術リクエスト</strong> — 全体の演出要望</li>
-        <li><strong>写真投稿許可</strong> — SNS投稿の許諾状況</li>
-      </ul>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- ===== エクスポート機能 ===== -->
-    <div class="guide-section">
-      <h2 style="border-color:#10b981;">
-        <span class="step-num" style="background:linear-gradient(135deg,#10b981,#059669);">📤</span>
-        データのエクスポート
-      </h2>
-      <p class="guide-desc">
-        イベントを選択すると表示される <strong>エクスポートボタン</strong> で、データを様々な形式で出力できます。
-      </p>
-
-      <table class="col-table">
-        <thead><tr><th>ボタン</th><th>用途</th></tr></thead>
-        <tbody>
-          <tr><td>📋 Sheetsにコピー</td><td>クリップボードにTSV形式でコピー。Google Sheetsにそのまま貼り付け可能</td></tr>
-          <tr><td>📊 Excelにコピー</td><td>クリップボードにHTML表形式でコピー。Excelに書式付きで貼り付け可能</td></tr>
-          <tr><td>📄 CSV保存</td><td>タイムテーブルをCSVファイルとしてダウンロード</td></tr>
-          <tr><td>🖨️ 印刷</td><td>横向きレイアウトで印刷。PA卓や照明卓に置く紙資料として最適</td></tr>
-        </tbody>
-      </table>
-
-      <div class="tip-box">
-        印刷時に <strong>「印刷時に出演者詳細を含める」</strong> のチェックボックスで、詳細カードの印刷有無を選択できます。
-      </div>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- ===== 当日の活用 ===== -->
-    <div class="guide-section">
-      <h2 style="border-color:#f59e0b;">
-        <span class="step-num" style="background:linear-gradient(135deg,#f59e0b,#d97706);">🎤</span>
-        当日の活用イメージ
-      </h2>
-      <div style="display:grid; gap:1rem;">
-        <div class="tip-box">
-          <strong>PA（音響）スタッフ</strong><br>
-          → 「音響」列と「マイク」列を中心にチェック。「表示列」フィルターで音響関連の列だけを表示すると見やすい。音源URLから当日使用する音源をダウンロードしておく。
-        </div>
-        <div class="tip-box">
-          <strong>照明スタッフ</strong><br>
-          → 「照明」列の演出リクエストを確認。出演者ごとのサイリウムカラーも参考に。
-        </div>
-        <div class="tip-box">
-          <strong>会場スタッフ</strong><br>
-          → スケジュール欄で会場入り・開場・開演・撤収の時間を確認。サマリーで出演者数・総尺から全体の流れを把握。
-        </div>
-        <div class="tip-box">
-          <strong>主催者（MC）</strong><br>
-          → タイムテーブルで曲順と時間配分を確認。「きっかけ」列で転換のタイミングを把握。出演者詳細カードでMC紹介用のプロフィール情報を確認。
-        </div>
-      </div>
-    </div>
-
-    <div class="guide-divider"></div>
-
-    <!-- FAQ -->
-    <div class="guide-section">
-      <h2 style="border-color:#fcd34d;">
-        <span class="step-num" style="background:linear-gradient(135deg,#f59e0b,#d97706);">？</span>
-        よくある質問
-      </h2>
-      <div style="display:grid; gap:1rem;">
-        <div class="tip-box">
-          <strong>Q. 技術資料にアクセスするのにパスワードは必要？</strong><br>
-          → いいえ、パスワード不要で誰でもアクセスできます。URLを共有するだけでOKです。
-        </div>
-        <div class="tip-box">
-          <strong>Q. データはリアルタイムで更新される？</strong><br>
-          → はい。出演者がセットリストを変更すると、技術資料にも即座に反映されます。
-        </div>
-        <div class="tip-box">
-          <strong>Q. スマホでも見られる？</strong><br>
-          → はい。タイムテーブルは横スクロールで全列を確認できます。「表示列」フィルターで不要な列を非表示にするとスマホでも見やすくなります。
-        </div>
-        <div class="tip-box">
-          <strong>Q. 印刷時にテーブルが見切れる</strong><br>
-          → 自動的に横向き・縮小印刷されます。PCのブラウザから印刷すると最も綺麗に出力されます。
-        </div>
-        <div class="tip-box">
-          <strong>Q. 表示列の設定はリセットできる？</strong><br>
-          → ブラウザの設定をクリアするか、全チェックボックスをONにすれば元に戻ります。
-        </div>
-      </div>
-    </div>
-
-    <div style="text-align:center; padding:2rem 0; color:#9ca3af; font-size:0.85rem;">
-      SmileRT LIVE Manager — 技術資料ガイド
     </div>
   </div>
+
+  <div class="guide-shell">
+    <!-- 左サイド目次（PC） -->
+    <aside class="guide-toc" aria-label="目次">
+      <div class="guide-toc-title">目次</div>
+      <ul>
+        <li><a href="#roles"><span class="toc-num">★</span> 役割別クイックガイド</a></li>
+        <li><a href="#step1"><span class="toc-num">1</span> 開き方・共有・概要</a></li>
+        <li><a href="#step2"><span class="toc-num">2</span> タイムテーブルの見方</a></li>
+        <li><a href="#step3"><span class="toc-num">3</span> リハ時間・表示列</a></li>
+        <li><a href="#step4"><span class="toc-num">4</span> 出演者詳細カード</a></li>
+        <li><a href="#step5"><span class="toc-num">5</span> 印刷・データ出力</a></li>
+        <li><a href="#faq"><span class="toc-num">？</span> よくある質問</a></li>
+      </ul>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="guide-main">
+      <!-- モバイル用折りたたみ目次 -->
+      <details class="guide-mobile-toc">
+        <summary>📑 このページの目次を開く</summary>
+        <div class="guide-mobile-toc-links">
+          <a href="#roles">役割別ガイド</a>
+          <a href="#step1">1. 開き方・概要</a>
+          <a href="#step2">2. タイムテーブル</a>
+          <a href="#step3">3. リハ時間・表示列</a>
+          <a href="#step4">4. 出演者詳細</a>
+          <a href="#step5">5. 印刷・出力</a>
+          <a href="#faq">よくある質問</a>
+        </div>
+      </details>
+
+      <!-- Hero -->
+      <section class="g-hero">
+        <div class="g-hero-badge">🎛️ PA・照明・会場スタッフ向け</div>
+        <h1>技術資料ページの見方 ＆ 現場活用ガイド</h1>
+        <p class="g-hero-lead">
+          当日のスケジュール・タイムテーブル・演出要望・音源リンク・写真掲載許可が<strong>1ページに集約</strong>されています。<br>
+          <strong>パスワード不要</strong>で誰でも閲覧でき、出演者や運営が修正するとリアルタイムで最新内容が反映されます。
+        </p>
+        <div class="g-hero-meta">
+          <span>🔓 ログイン：<strong>不要（URL共有で即閲覧）</strong></span>
+          <span>🔄 更新：<strong>リアルタイム自動反映</strong></span>
+          <span>🖨️ 印刷：<strong>A4横向き自動最適化</strong></span>
+          <span>📱 対応：<strong>PC / タブレット / スマホ</strong></span>
+        </div>
+
+        <div class="g-roadmap">
+          <a href="#roles" class="g-road-item">
+            <span class="g-road-step">FIRST</span>
+            <span class="g-road-title">役割別に見る場所</span>
+            <span class="g-road-desc">PA・照明・会場・MC/撮影</span>
+          </a>
+          <a href="#step2" class="g-road-item">
+            <span class="g-road-step">DEMO</span>
+            <span class="g-road-title">タイムテーブル実演</span>
+            <span class="g-road-desc">色分け・リハ時間・列絞込を体験</span>
+          </a>
+          <a href="#step4" class="g-road-item">
+            <span class="g-road-step">DETAIL</span>
+            <span class="g-road-title">出演者詳細カード</span>
+            <span class="g-road-desc">音源URL・写真許可を確認</span>
+          </a>
+          <a href="#step5" class="g-road-item">
+            <span class="g-road-step">EXPORT</span>
+            <span class="g-road-title">印刷・Sheets/Excel</span>
+            <span class="g-road-desc">卓上用の紙資料やCSV出力</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- 役割別クイックガイド（一番最初に知りたいこと！） -->
+      <section class="g-section" id="roles">
+        <div class="g-sec-head">
+          <span class="g-step-badge">★</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">QUICK START BY ROLE</div>
+            <h2>担当別：まずここを見る！おすすめ活用法</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          ご自身の担当タブを選ぶと、<strong>見るべき場所・おすすめの表示列・事前チェック項目</strong>がすぐ分かります。
+        </p>
+
+        <div class="g-tabs" role="tablist" data-tab-group="role-guide">
+          <button type="button" class="g-tab-btn active" role="tab" aria-selected="true" data-tab-target="role-pa">🔊 PA（音響）</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="role-light">💡 照明</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="role-venue">🏟️ 会場・進行</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="role-mc">🎤 MC・📷 カメラマン</button>
+        </div>
+
+        <div class="g-tab-panel active" id="role-pa" data-tab-panel="role-guide">
+          <div class="g-card-grid">
+            <div class="g-mini-card">
+              <h4>📋 おすすめ表示列</h4>
+              <p><code>曲順</code> <code>時間</code> <code>リハ時間</code> <code>演者名</code> <code>曲名</code> <code>生演奏</code> <code>音響</code> <code>きっかけ</code> <code>マイク</code> <code>完成音源</code><br>→ 不要列を隠すと卓上でもスマホでも見やすくなります。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>🎸 生演奏の色分けに注意</h4>
+              <p><strong>緑行＝弾き語り</strong>、<strong>オレンジ行＝オケ＋サポート演奏</strong>です。「生演奏」列に使用楽器・サポート奏者・借りたい機材がまとまっています。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>🎧 音源の事前チェック</h4>
+              <p>ページ下部の「出演者詳細」カードにある<strong>「音源」リンク</strong>から各曲の音源をダウンロードし、「完成音源」「音源確認」列で進捗を確認します。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="g-tab-panel" id="role-light" data-tab-panel="role-guide">
+          <div class="g-card-grid">
+            <div class="g-mini-card">
+              <h4>📋 おすすめ表示列</h4>
+              <p><code>曲順</code> <code>時間</code> <code>演者名</code> <code>曲名</code> <code>照明</code> <code>きっかけ</code> <code>曲尺</code><br>→ 照明関連だけに絞ると横スクロールなしで一覧できます。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>🌈 サイリウムカラーを活用</h4>
+              <p>「演者名」の左にある<strong>丸い色チップ</strong>がその出演者のイメージカラーです。照明メモが空欄の曲でも雰囲気づくりの参考になります。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>🔧 全体の演出要望もチェック</h4>
+              <p>ページ下部の「出演者詳細」カードには、曲単位ではなくステージ全体の「技術リクエスト」も記載されます。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="g-tab-panel" id="role-venue" data-tab-panel="role-guide">
+          <div class="g-card-grid">
+            <div class="g-mini-card">
+              <h4>📅 スケジュール欄で全体把握</h4>
+              <p>ページ上部のグレー枠に<strong>会場入り・リハ開始/終了・顔合わせ・オープン・スタート・交流会・完全撤収</strong>がまとまっています。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>🟡 休憩・交流会スロット</h4>
+              <p>タイムテーブル内の<strong>黄色い行</strong>が休憩や交流会の時間帯です。転換や誘導のタイミング把握に使います。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>📊 サマリーで規模を把握</h4>
+              <p>出演者数・全曲数・総尺に加え、生演奏曲がある場合は「弾き語り〇曲」「オケ＋サポート〇曲」のバッジが表示されます。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="g-tab-panel" id="role-mc" data-tab-panel="role-guide">
+          <div class="g-card-grid">
+            <div class="g-mini-card">
+              <h4>🎤 MC・主催者</h4>
+              <p>「きっかけ」列で<strong>MC後のスタート合図</strong>を把握し、「出演者詳細」カードで出演者名・Xアカウント・曲紹介情報を確認できます。</p>
+            </div>
+            <div class="g-mini-card">
+              <h4>📷 カメラマン</h4>
+              <p>「出演者詳細」カード最下部に<strong>「📷 写真投稿：✅ 許可 / ❌ 不可」</strong>と<strong>「💬 カメラマンへの一言」</strong>（横顔のみOK等）が明記されています。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 1: 開き方・共有・概要 -->
+      <section class="g-section" id="step1">
+        <div class="g-sec-head">
+          <span class="g-step-badge">1</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 1 — OVERVIEW</div>
+            <h2>イベントの選択・URL共有・上部の見方</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          上部メニューの<strong>「技術資料」</strong>を開き、ドロップダウンから確認したいイベントを選びます。<br>
+          イベントを選ぶと、<strong>スケジュール・サマリー・タイムテーブル・出演者詳細</strong>が一気に表示されます。
+        </p>
+
+        <!-- UI Mock: Tech Overview -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">view.html?event=ev_xxxx</span>
+            <span class="ui-mock-tag">画面上部イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div style="font-size:1.15rem;font-weight:800;margin-bottom:0.65rem;">Smile RT Vol.12</div>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;margin-bottom:0.85rem;">
+              <div class="m-fake-input pin-ring" style="min-width:210px;">Smile RT Vol.12 (2026-10-18) ▾ <span class="pin">1</span></div>
+              <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">
+                <span class="demo-pill">📋 Sheetsにコピー</span>
+                <span class="demo-pill">📊 Excelにコピー</span>
+                <span class="demo-pill">📄 CSV保存</span>
+                <span class="demo-pill">🖨️ 印刷</span>
+                <span class="pin">2</span>
+              </div>
+              <span style="font-size:0.75rem;color:var(--text-secondary);">☑️ 印刷時に出演者詳細を含める</span>
+            </div>
+
+            <!-- Schedule bar -->
+            <div class="m-form-box" style="margin-bottom:0.7rem;">
+              <div style="display:flex;flex-wrap:wrap;gap:0.45rem 1.1rem;font-size:0.78rem;">
+                <span>会場入り <strong style="font-family:var(--font-mono);">13:00</strong></span>
+                <span>リハ開始 <strong style="font-family:var(--font-mono);">13:20</strong></span>
+                <span>リハ終了 <strong style="font-family:var(--font-mono);">15:50</strong></span>
+                <span>顔合わせ <strong style="font-family:var(--font-mono);">15:55</strong></span>
+                <span>オープン <strong style="font-family:var(--font-mono);">16:00</strong></span>
+                <span>スタート <strong style="font-family:var(--font-mono);">17:00</strong></span>
+                <span>完全撤収 <strong style="font-family:var(--font-mono);">22:00</strong></span>
+                <span class="pin">3</span>
+              </div>
+            </div>
+
+            <!-- Summary bar -->
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem 1rem;font-size:0.8rem;color:var(--text-secondary);">
+              <span>2026-10-18</span>
+              <span>ライブハウス○○</span>
+              <span>出演者 <strong style="color:var(--text-primary);">8</strong>人</span>
+              <span>全 <strong style="color:var(--text-primary);">24</strong>曲</span>
+              <span>総尺 <strong style="color:var(--text-primary);">102:30</strong></span>
+              <span><span class="g-tag ok">弾き語り</span> <strong>3</strong>曲</span>
+              <span><span class="g-tag orange">オケ＋サポート</span> <strong>2</strong>曲</span>
+              <span class="pin">4</span>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>イベント選択</strong>：選ぶとブラウザのURLに自動で <code>?event=...</code> が付きます。そのURLをそのままコピーしてLINEやDiscordで送れば、相手は開いた瞬間にそのイベントを見られます！</div></li>
+          <li><span class="pin">2</span><div><strong>エクスポート＆印刷ボタン</strong>：Google Sheets・Excel・CSV出力やA4横向き印刷がワンクリックで行えます（詳細はSTEP 5）。</div></li>
+          <li><span class="pin">3</span><div><strong>当日スケジュール欄</strong>：運営が設定した時刻だけが表示されます（会場入り / リハ開始・終了 / 顔合わせ / MC / オープン / スタート / 交流会開始・終了 / 完全撤収）。</div></li>
+          <li><span class="pin">4</span><div><strong>サマリー欄</strong>：開催日・会場・出演者数・全曲数・全曲の合計時間（休憩除く）。弾き語り・オケ＋サポート曲があるときは曲数バッジも表示されます。</div></li>
+        </ul>
+      </section>
+
+      <!-- STEP 2: タイムテーブルの見方＋実演デモ -->
+      <section class="g-section" id="step2">
+        <div class="g-sec-head">
+          <span class="g-step-badge">2</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 2 — INTERACTIVE TIMETABLE</div>
+            <h2>タイムテーブルの見方（下のボタンで体験できます）</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          全出演者の曲が時系列に並びます。下のデモでは<strong>実際の画面と同じ「リハ時間トグル」と「表示列の絞り込み」</strong>を触って試せます！
+        </p>
+
+        <!-- Interactive Timetable Demo -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">タイムテーブル — インタラクティブ見本</span>
+            <span class="ui-mock-tag">クリックして体験</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="demo-toolbar">
+              <strong style="font-size:0.9rem;margin-right:0.35rem;">タイムテーブル</strong>
+              <button type="button" class="demo-pill" id="demoRehBtn" onclick="toggleDemoReh()">⏱️ リハ時間：OFF</button>
+              <span style="font-size:0.74rem;color:var(--g-ink-3);margin-left:0.3rem;">表示列プリセット：</span>
+              <button type="button" class="demo-pill active" data-preset="all" onclick="applyDemoPreset('all', this)">すべて表示</button>
+              <button type="button" class="demo-pill" data-preset="pa" onclick="applyDemoPreset('pa', this)">🔊 PA向け</button>
+              <button type="button" class="demo-pill" data-preset="light" onclick="applyDemoPreset('light', this)">💡 照明向け</button>
+            </div>
+
+            <div class="demo-tt-wrap">
+              <table class="demo-tt" id="demoTtTable">
+                <thead>
+                  <tr>
+                    <th data-dcol="order">曲順</th>
+                    <th data-dcol="time">時間</th>
+                    <th data-dcol="reh" class="col-reh is-hidden">リハ時間</th>
+                    <th data-dcol="perf">演者名</th>
+                    <th data-dcol="song">曲名</th>
+                    <th data-dcol="live">生演奏</th>
+                    <th data-dcol="prompt">プロンプト</th>
+                    <th data-dcol="sound">音響</th>
+                    <th data-dcol="light">照明</th>
+                    <th data-dcol="cue">きっかけ</th>
+                    <th data-dcol="mic">マイク</th>
+                    <th data-dcol="dur">曲尺</th>
+                    <th data-dcol="audio">完成音源</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-dcol="order" style="text-align:center;">1</td>
+                    <td data-dcol="time" class="mono">17:00〜17:05</td>
+                    <td data-dcol="reh" class="col-reh is-hidden">13:20〜13:25</td>
+                    <td data-dcol="perf"><span class="m-color-dot" style="display:inline-block;background:#38bdf8;vertical-align:middle;margin-right:4px;"></span>さくら</td>
+                    <td data-dcol="song">夜明けと蛍</td>
+                    <td data-dcol="live"></td>
+                    <td data-dcol="prompt" style="text-align:center;">12</td>
+                    <td data-dcol="sound">リバーブ強め</td>
+                    <td data-dcol="light">朝焼けイメージ</td>
+                    <td data-dcol="cue">MC後タイトルコール</td>
+                    <td data-dcol="mic" style="text-align:center;">1</td>
+                    <td data-dcol="dur" class="mono" style="text-align:center;">5:10</td>
+                    <td data-dcol="audio" style="text-align:center;color:var(--g-ok);font-weight:700;">完成済み</td>
+                  </tr>
+                  <tr class="is-support">
+                    <td data-dcol="order" style="text-align:center;">2</td>
+                    <td data-dcol="time" class="mono">17:05〜17:09</td>
+                    <td data-dcol="reh" class="col-reh is-hidden">13:25〜13:29</td>
+                    <td data-dcol="perf"><span class="m-color-dot" style="display:inline-block;background:#f59e0b;vertical-align:middle;margin-right:4px;"></span>ゆうき</td>
+                    <td data-dcol="song">天体観測</td>
+                    <td data-dcol="live" class="wrap-ok">
+                      <span class="g-tag orange">サポート</span>
+                      <div style="font-size:0.7rem;margin-top:2px;">🎹 エレキギター<br>奏者: たろう / 借: アンプ</div>
+                    </td>
+                    <td data-dcol="prompt" style="text-align:center;">44</td>
+                    <td data-dcol="sound">ギター少し大きめ</td>
+                    <td data-dcol="light">青→サビで白</td>
+                    <td data-dcol="cue">板付き</td>
+                    <td data-dcol="mic" style="text-align:center;">1</td>
+                    <td data-dcol="dur" class="mono" style="text-align:center;">4:20</td>
+                    <td data-dcol="audio" style="text-align:center;color:var(--g-warn);font-weight:700;">受け取り済み</td>
+                  </tr>
+                  <tr class="is-acoustic">
+                    <td data-dcol="order" style="text-align:center;">3</td>
+                    <td data-dcol="time" class="mono">17:09〜17:13</td>
+                    <td data-dcol="reh" class="col-reh is-hidden">13:29〜13:33</td>
+                    <td data-dcol="perf"><span class="m-color-dot" style="display:inline-block;background:#38bdf8;vertical-align:middle;margin-right:4px;"></span>さくら</td>
+                    <td data-dcol="song">少年時代</td>
+                    <td data-dcol="live" class="wrap-ok">
+                      <span class="g-tag ok">弾き語り</span>
+                      <div style="font-size:0.7rem;margin-top:2px;">🎸 アコギ<br>借: 椅子・譜面台</div>
+                    </td>
+                    <td data-dcol="prompt" style="text-align:center;">—</td>
+                    <td data-dcol="sound">アコギライン接続</td>
+                    <td data-dcol="light">暖色スポット</td>
+                    <td data-dcol="cue">椅子に座ったら</td>
+                    <td data-dcol="mic" style="text-align:center;">2</td>
+                    <td data-dcol="dur" class="mono" style="text-align:center;">3:21</td>
+                    <td data-dcol="audio" style="text-align:center;"></td>
+                  </tr>
+                  <tr class="is-special">
+                    <td data-dcol="order" style="text-align:center;">休憩</td>
+                    <td data-dcol="time" class="mono">17:13〜17:23</td>
+                    <td data-dcol="reh" class="col-reh is-hidden">13:33〜13:43</td>
+                    <td id="demoSpecialSpan" colspan="10">（休憩・転換 10分）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="g-h3">🎨 行の色分けルール（ひと目で判別）</h3>
+        <div class="g-card-grid is-2col">
+          <div class="g-mini-card">
+            <h4>⬜ 白い行：オケ（通常）</h4>
+            <p>伴奏音源のみで歌う曲です。</p>
+          </div>
+          <div class="g-mini-card" style="background:var(--g-ok-bg);border-color:var(--g-ok-border);">
+            <h4>🟩 緑の行：弾き語り</h4>
+            <p>生楽器での弾き語り。<strong>実線枠</strong>の緑バッジで楽器・借りたい機材を表示します。</p>
+          </div>
+          <div class="g-mini-card" style="background:var(--g-orange-bg);border-color:var(--g-orange-border);">
+            <h4>🟧 オレンジの行：オケ＋サポート</h4>
+            <p>オケ＋生楽器併用。<strong>点線枠</strong>のオレンジバッジで楽器・サポート奏者・機材を表示します。</p>
+          </div>
+          <div class="g-mini-card" style="background:var(--g-warn-bg);border-color:var(--g-warn-border);">
+            <h4>🟨 黄色の行：休憩・交流会</h4>
+            <p>曲の合間に入る休憩や交流会などの特殊スロットです。</p>
+          </div>
+        </div>
+
+        <div class="g-callout info">
+          <div class="g-callout-title">🖨️ 白黒印刷でも区別できるデザインです</div>
+          白黒プリンターで印刷しても、<strong>実線枠＝弾き語り</strong>、<strong>点線枠＝オケ＋サポート</strong>で判別できるようになっています。
+        </div>
+
+        <h3 class="g-h3">📊 全列の意味一覧</h3>
+        <div class="g-table-wrap">
+          <table class="g-table">
+            <thead>
+              <tr><th>列名</th><th>内容</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>曲順</td><td>ライブ全体の通し番号（特殊スロットは「休憩」「交流会」等）</td></tr>
+              <tr><td>時間</td><td>開演時刻と各曲の尺から自動計算された本番の開始〜終了時刻</td></tr>
+              <tr><td>リハ時間</td><td>「リハ時間」トグルON時のみ表示。リハ開始時刻からの累積時刻</td></tr>
+              <tr><td>演者名</td><td>出演者名（左にサイリウムカラーの色丸を表示）</td></tr>
+              <tr><td>曲名</td><td>楽曲名</td></tr>
+              <tr><td>生演奏</td><td>弾き語り／オケ＋サポート演奏の種別・使用楽器・サポート奏者・借りたい機材</td></tr>
+              <tr><td>プロンプト</td><td>運営が管理画面で設定するプロンプト（歌詞・進行管理等）の番号</td></tr>
+              <tr><td>音響 / 照明 / きっかけ</td><td>出演者が入力（または運営が調整）した曲ごとの演出メモ</td></tr>
+              <tr><td>運営への要望</td><td>キー変更やコラボ相手など、その他の連絡事項</td></tr>
+              <tr><td>マイク</td><td>その曲で使用するマイクの本数</td></tr>
+              <tr><td>曲尺</td><td>曲の長さ（分:秒）</td></tr>
+              <tr><td>完成音源</td><td>音源の進捗ステータス（空欄 / 受け取り済み / 完成済み）</td></tr>
+              <tr><td>音源確認 / はれむぅ確認</td><td>運営側の音源チェック完了マーク（✓）</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- STEP 3: リハ時間・表示列カスタマイズ -->
+      <section class="g-section" id="step3">
+        <div class="g-sec-head">
+          <span class="g-step-badge">3</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 3 — CUSTOMIZE VIEW</div>
+            <h2>「リハ時間」トグル ＆ 「表示列」カスタマイズ</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          タイムテーブル見出しのすぐ横にある2つのボタンで、<strong>自分の役割にぴったりの画面</strong>に調整できます。
+        </p>
+
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">タイムテーブル操作バー ＆ 表示列パネル</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+              <strong style="font-size:1rem;">タイムテーブル</strong>
+              <span class="demo-pill active pin-ring">⚪ リハ時間 <span class="pin">1</span></span>
+              <span class="demo-pill pin-ring">📋 表示列 <span class="pin">2</span></span>
+            </div>
+
+            <div class="m-form-box" style="background:var(--g-subtle);">
+              <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.5rem;margin-bottom:0.55rem;border-bottom:1px solid var(--border-color);">
+                <strong style="font-size:0.82rem;">表示する列</strong>
+                <span class="demo-pill pin-ring" style="font-size:0.72rem;">すべて表示 <span class="pin">3</span></span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0.35rem;font-size:0.78rem;">
+                <span>☑️ 曲順</span>
+                <span>☑️ 時間</span>
+                <span>☑️ リハ時間</span>
+                <span>☑️ 演者名</span>
+                <span>☑️ 曲名</span>
+                <span>☑️ 生演奏</span>
+                <span>⬜ プロンプト</span>
+                <span>☑️ 音響</span>
+                <span>⬜ 照明</span>
+                <span>☑️ きっかけ</span>
+                <span>☑️ マイク</span>
+                <span>☑️ 完成音源</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>リハ時間トグル</strong>：イベントのスケジュールに「リハ開始」が設定されていると表示されます。ONにすると、リハ開始時刻＋曲尺の累積から自動計算した<strong>「リハ時間」列</strong>が追加されます。</div></li>
+          <li><span class="pin">2</span><div><strong>📋 表示列ボタン</strong>：画面下からチェックリストが開き、見たい列だけを個別にON/OFFできます。設定は<strong>お使いのブラウザに自動保存</strong>されるため、次回開いたときも同じ設定が保たれます。</div></li>
+          <li><span class="pin">3</span><div><strong>すべて表示ボタン</strong>：ワンクリックで隠した列をすべて元に戻せます。</div></li>
+        </ul>
+
+        <div class="g-callout ok">
+          <div class="g-callout-title">💡 印刷にもそのまま反映されます！</div>
+          表示列フィルターで不要な列をOFFにしてから印刷すると、残った列の文字が大きくなり、PA卓・照明卓で見やすい専用シートを作れます。
+        </div>
+      </section>
+
+      <!-- STEP 4: 出演者詳細 -->
+      <section class="g-section" id="step4">
+        <div class="g-sec-head">
+          <span class="g-step-badge">4</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 4 — PERFORMER DETAILS</div>
+            <h2>出演者詳細カードの見方</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          タイムテーブルの下には、出演者ごとの<strong>詳細カード</strong>が並びます。<strong>音源ダウンロードリンク・全体技術リクエスト・写真投稿許可</strong>はここで確認します。
+        </p>
+
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">view.html（ページ下部の出演者詳細）</span>
+            <span class="ui-mock-tag">カード見本</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-form-box" style="max-width:440px;margin:0 auto;">
+              <div style="display:flex;align-items:center;gap:0.65rem;padding-bottom:0.6rem;margin-bottom:0.6rem;border-bottom:1px solid var(--border-color);">
+                <span class="m-num-dot">1</span>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-weight:800;font-size:0.95rem;">さくら</div>
+                  <div style="font-size:0.74rem;color:var(--text-muted);">𝕏 @sakura_music　Discord: sakura_sing　パーカー: L</div>
+                </div>
+                <span class="m-color-dot" style="width:18px;height:18px;background:#38bdf8;"></span>
+              </div>
+
+              <div style="font-size:0.75rem;margin-bottom:0.5rem;"><a href="javascript:void(0)" style="color:var(--g-accent-strong);text-decoration:underline;">アイコン素材</a> <span class="pin">1</span></div>
+
+              <div style="padding:0.45rem 0;border-bottom:1px solid var(--border-color);font-size:0.78rem;">
+                <div><strong>1. 夜明けと蛍</strong> <span class="g-tag rec">オケ</span> <span style="font-family:var(--font-mono);color:var(--text-muted);">5:10</span></div>
+                <div style="color:var(--text-secondary);margin-top:2px;">🔊 リバーブ強め / 💡 朝焼けイメージ / 🎬 MC後タイトルコール</div>
+                <div><a href="javascript:void(0)" style="color:var(--g-accent-strong);text-decoration:underline;font-size:0.74rem;">音源</a> <span class="pin">2</span></div>
+              </div>
+
+              <div style="padding:0.45rem 0;border-bottom:1px solid var(--border-color);font-size:0.78rem;">
+                <div><strong>2. 少年時代</strong> <span class="g-tag ok">弾き語り</span> <span style="font-family:var(--font-mono);color:var(--text-muted);">3:21</span></div>
+                <div style="color:var(--text-secondary);margin-top:2px;">🎸 アコギ / 借りたい: 椅子・譜面台</div>
+              </div>
+
+              <div style="padding-top:0.5rem;font-size:0.78rem;">
+                <div style="color:var(--text-secondary);margin-bottom:0.45rem;">1曲目と2曲目の間にMC1分ほど入れます <span class="pin">3</span></div>
+                <div class="pin-ring" style="padding:0.35rem 0.5rem;">
+                  <strong>📷 写真投稿:</strong> <span style="color:var(--g-ok);font-weight:700;">✅ 許可</span> <span class="pin">4</span><br>
+                  <span style="color:var(--text-secondary);">💬 横顔・引きの写真ならOKです！</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>アイコン素材</strong>：フライヤー作成用の素材URLが登録されているとクリック可能なリンクが出ます。</div></li>
+          <li><span class="pin">2</span><div><strong>音源リンク</strong>：各曲に提出された音源URL。クリックで別タブが開き、そのままダウンロードできます。</div></li>
+          <li><span class="pin">3</span><div><strong>技術リクエスト</strong>：ステージ全体に関わる補足要望が表示されます。</div></li>
+          <li><span class="pin">4</span><div><strong>📷 写真投稿許可</strong>：SNS掲載の可否（✅ 許可 / ❌ 不可）とカメラマンへの条件メモ。当日の撮影・公開前の確認に必須です。</div></li>
+        </ul>
+      </section>
+
+      <!-- STEP 5: 印刷・データ出力 -->
+      <section class="g-section" id="step5">
+        <div class="g-sec-head">
+          <span class="g-step-badge">5</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 5 — EXPORT &amp; PRINT</div>
+            <h2>データ出力・印刷の使い分け</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          目的に合わせて4つの出力方法を選べます。タイムテーブルの生演奏・楽器・サポート奏者・借りたい機材も含めて出力されます。
+        </p>
+
+        <div class="g-card-grid">
+          <div class="g-mini-card">
+            <h4>📋 Sheetsにコピー</h4>
+            <p>TSV形式でクリップボードにコピー。Googleスプレッドシートを開いて <code>Ctrl+V</code> でそのまま表として貼り付けられます。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>📊 Excelにコピー</h4>
+            <p>色分け（弾き語り＝緑、サポート＝オレンジ、休憩＝黄）や罫線付きでコピー。Excelにそのまま <code>Ctrl+V</code> できます。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>📄 CSV保存</h4>
+            <p>UTF-8（BOM付き）のCSVファイルをダウンロード。Excelで文字化けせず開け、バックアップ用途にも最適です。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>🖨️ 印刷</h4>
+            <p><strong>A4横向き</strong>に自動整形して印刷。PA卓・照明卓に置く紙資料やPDF保存に便利です。</p>
+          </div>
+        </div>
+
+        <div class="g-callout info">
+          <div class="g-callout-title">🖨️ きれいに印刷するコツ</div>
+          <ul style="margin:0.3rem 0 0 1.2rem;">
+            <li><strong>タイムテーブルだけ印刷したいとき</strong>：ボタン横の「印刷時に出演者詳細を含める」のチェックを外します。</li>
+            <li><strong>文字を大きく見やすくしたいとき</strong>：「📋 表示列」で不要な列をOFFにしてから印刷すると、残った列が広がって読みやすくなります。</li>
+            <li><strong>PCブラウザからの印刷がおすすめ</strong>：出演者詳細カードも横向きA4に収まる2列レイアウトに自動調整されます。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="g-section" id="faq">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">？</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">FAQ</div>
+            <h2>よくある質問</h2>
+          </div>
+        </div>
+
+        <div class="g-faq-list">
+          <details class="g-faq" open>
+            <summary>技術資料を見るのにパスワードは必要ですか？</summary>
+            <div class="g-faq-body">
+              いいえ、<strong>パスワード不要</strong>で誰でも見られます。イベントを選択した状態のURL（<code>?event=...</code> 付き）をコピーして、そのままPA・照明・会場スタッフに共有してください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>「リハ時間」ボタンが表示されません</summary>
+            <div class="g-faq-body">
+              イベント設定のスケジュールに<strong>「リハ開始」時刻が入力されているイベントのみ</strong>表示されます。必要な場合は運営（管理画面のイベント編集）でリハ開始時刻を設定してもらってください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>非表示にした列を全部元に戻したい</summary>
+            <div class="g-faq-body">
+              「📋 表示列」ボタンを押して開くパネルの右上にある<strong>「すべて表示」ボタン</strong>を押せば、1タップで全列表示に戻ります。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>出演者がセットリストを変更したら、再読み込みが必要？</summary>
+            <div class="g-faq-body">
+              データベースと連動しているため、最新の入力内容がすぐに反映されます。念のため本番直前などにページを再読み込みすると確実です。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>スマホでも見られますか？</summary>
+            <div class="g-faq-body">
+              はい！タイムテーブルは横スクロールに対応しています。さらに「📋 表示列」で自分の担当に必要な列だけに絞ると、スマホ画面でも快適に見られます。
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Bottom CTA -->
+      <section class="g-bottom-cta">
+        <h3>技術資料ページを開いて確認してみましょう</h3>
+        <p>表示列フィルターの設定はいつでも「すべて表示」で戻せるので、気軽にお試しください。</p>
+        <div class="g-cta-actions">
+          <a href="view.html" class="btn btn-primary">技術資料ページを開く →</a>
+          <a href="guide.html" class="btn btn-secondary">📖 出演者ガイドを見る</a>
+          <a href="guide-admin.html" class="btn btn-secondary">🛠️ 運営ガイドを見る</a>
+        </div>
+      </section>
+
+      <footer class="g-footer">
+        SmileRT LIVE Manager — 技術資料ガイド
+      </footer>
+    </main>
+  </div>
+
+  <script src="js/guide.js"></script>
+  <script>
+    // インタラクティブ・タイムテーブル実演デモ用
+    let demoRehOn = false;
+    let demoPreset = 'all';
+
+    const DEMO_PRESETS = {
+      all:   ['order','time','perf','song','live','prompt','sound','light','cue','mic','dur','audio'],
+      pa:    ['order','time','perf','song','live','sound','cue','mic','audio'],
+      light: ['order','time','perf','song','light','cue','dur']
+    };
+
+    function updateDemoTable() {
+      const cols = DEMO_PRESETS[demoPreset] || DEMO_PRESETS.all;
+      const table = document.getElementById('demoTtTable');
+      if (!table) return;
+      table.querySelectorAll('[data-dcol]').forEach(cell => {
+        const c = cell.dataset.dcol;
+        if (c === 'reh') {
+          cell.classList.toggle('is-hidden', !demoRehOn);
+        } else {
+          cell.classList.toggle('is-hidden', !cols.includes(c));
+        }
+      });
+      const specialCell = document.getElementById('demoSpecialSpan');
+      if (specialCell) {
+        const remaining = cols.filter(c => c !== 'order' && c !== 'time').length;
+        specialCell.colSpan = Math.max(1, remaining);
+      }
+    }
+
+    function toggleDemoReh() {
+      demoRehOn = !demoRehOn;
+      const btn = document.getElementById('demoRehBtn');
+      if (btn) {
+        btn.classList.toggle('active', demoRehOn);
+        btn.textContent = demoRehOn ? '⏱️ リハ時間：ON' : '⏱️ リハ時間：OFF';
+      }
+      updateDemoTable();
+    }
+
+    function applyDemoPreset(preset, btnEl) {
+      demoPreset = preset;
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b === btnEl));
+      updateDemoTable();
+    }
+  </script>
 </body>
 </html>
