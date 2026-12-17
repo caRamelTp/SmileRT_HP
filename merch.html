@@ -197,6 +197,99 @@
         .merch-panel { display: none; }
         .merch-panel.active { display: block; }
 
+        /* --- レジ・スキャン 計上先（開催回・担当レジ）確認バー＆モーダル --- */
+        .merch-topbar.needs-confirm {
+            border-color: rgba(186, 134, 48, 0.5);
+        }
+        .pos-context-strip {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 8px 12px; padding: 10px 14px; margin-bottom: 12px;
+            border-radius: 10px; border: 1px solid var(--m-border);
+            background: var(--m-subtle);
+            transition: border-color 150ms ease, background 150ms ease;
+        }
+        .pos-context-strip.needs-confirm {
+            background: var(--m-warn-soft);
+            border-color: rgba(186, 134, 48, 0.45);
+            border-left: 3px solid var(--m-warn);
+        }
+        .pos-context-strip.date-warn {
+            background: rgba(186, 134, 48, 0.08);
+            border-color: rgba(186, 134, 48, 0.36);
+            border-left: 3px solid var(--m-warn);
+        }
+        .pos-context-main {
+            display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px;
+        }
+        .pos-context-row {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+            font-size: 0.85rem; color: var(--m-ink);
+        }
+        .pos-context-val { font-weight: 700; color: var(--m-ink); word-break: break-word; }
+        .pos-context-sep { color: var(--m-ink-3); font-weight: 400; }
+        .pos-context-hint { font-size: 0.74rem; color: var(--m-ink-2); line-height: 1.35; }
+        .pos-context-hint.warn { color: var(--m-warn); font-weight: 600; }
+        .pos-context-dot {
+            width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+            background: var(--m-ok);
+        }
+        .pos-context-actions {
+            display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0;
+        }
+        .subtotal-context-meta {
+            margin-left: 6px; font-weight: 600; color: var(--m-ink-2);
+        }
+        .subtotal-context-meta.warn { color: var(--m-warn); }
+
+        .checkin-pending-banner {
+            padding: 9px 12px; border-radius: 8px; margin-bottom: 12px;
+            background: var(--m-accent-soft); border: 1px solid rgba(124, 185, 204, 0.35);
+            font-size: 0.8rem; font-weight: 600; color: var(--m-ink); line-height: 1.4;
+        }
+        .checkin-date-warn {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+            gap: 8px; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px;
+            background: var(--m-warn-soft); border: 1px solid rgba(186, 134, 48, 0.42);
+            font-size: 0.78rem; color: var(--m-ink); line-height: 1.4;
+        }
+        .checkin-staff-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+            gap: 8px; margin-bottom: 10px;
+        }
+        .checkin-staff-chip {
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+            min-height: 40px; padding: 8px 10px; border-radius: 9px;
+            border: 1px solid var(--m-border); background: var(--m-subtle);
+            color: var(--m-ink); font-family: var(--font-sans);
+            font-size: 0.86rem; font-weight: 700; cursor: pointer;
+            transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+            word-break: break-word; text-align: center;
+        }
+        .checkin-staff-chip:hover { border-color: var(--m-border-strong); background: var(--m-surface); }
+        .checkin-staff-chip.selected {
+            background: var(--m-ink); color: var(--m-surface); border-color: var(--m-ink);
+        }
+        [data-theme="dark"] .checkin-staff-chip.selected {
+            background: #f4f4f5; color: #111114; border-color: #f4f4f5;
+        }
+        .checkin-inline-add {
+            display: flex; gap: 6px; align-items: center;
+        }
+        .checkin-inline-add input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; font-size: 0.84rem; }
+        .checkin-new-session-box {
+            margin-top: 8px; padding: 10px; border-radius: 8px;
+            background: var(--m-subtle); border: 1px solid var(--m-border);
+        }
+        .checkin-summary-box {
+            padding: 10px 12px; border-radius: 8px; margin-top: 12px;
+            background: var(--m-subtle); border: 1px solid var(--m-border);
+            font-size: 0.82rem; color: var(--m-ink-2);
+        }
+        .checkin-summary-box strong { color: var(--m-ink); }
+        .checkin-modal-footer {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+        }
+
         /* --- 今回のお会計・カートパネル（フラット＆数字主役） --- */
         .subtotal-bar {
             display: flex; flex-direction: column; gap: 12px;
@@ -971,6 +1064,13 @@
             .merch-tab-btn { flex: 1; padding: 10px 2px; font-size: 0.78rem; text-align: center; }
 
             /* お会計カート：片手操作しやすい均等レイアウト */
+            .pos-context-strip { flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 8px; }
+            .pos-context-main { flex: none; }
+            .pos-context-actions { width: 100%; }
+            .pos-context-actions .btn { flex: 1; justify-content: center; }
+            .checkin-staff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .checkin-modal-footer { flex-direction: column-reverse; align-items: stretch; }
+            .checkin-modal-footer .btn { width: 100%; justify-content: center; }
             .subtotal-bar { padding: 13px 14px; gap: 10px; }
             .subtotal-amount { font-size: 1.55rem; }
             .subtotal-pay-row { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -1236,11 +1336,12 @@
                  TAB 1: レジ・スキャン
                  ===================================================== -->
             <section class="merch-panel active" id="panel-pos">
+                <div class="pos-context-strip needs-confirm" id="posContextStrip"></div>
                 <div class="subtotal-bar">
                     <div class="subtotal-top">
                         <div class="subtotal-main">
                             <div>
-                                <div class="subtotal-kicker">今回のお会計（カート）</div>
+                                <div class="subtotal-kicker">今回のお会計（カート）<span class="subtotal-context-meta" id="subtotalContextMeta"></span></div>
                                 <span class="subtotal-amount tnum" id="subtotalAmount">¥0</span>
                                 <span class="subtotal-count tnum" id="subtotalCount">0点</span>
                             </div>
@@ -1696,6 +1797,58 @@
                 <button type="button" class="btn btn-ghost" onclick="MerchApp.closeModal('printPreviewModal')">閉じる</button>
                 <button type="button" class="btn btn-secondary" id="executePrintBtn" onclick="MerchApp.executeNativePrint()">ブラウザで直接印刷</button>
                 <button type="button" class="btn btn-primary" id="downloadPdfBtn" onclick="MerchApp.downloadPrintPdf()">PDFを保存 / 共有</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="posCheckinModal">
+        <div class="modal" style="max-width:500px">
+            <div class="modal-header">
+                <h3>開催回・担当レジの確認</h3>
+                <button class="btn btn-ghost btn-icon" onclick="MerchApp.cancelPosCheckin()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="checkin-pending-banner" id="checkinPendingBanner" style="display:none"></div>
+                <div class="checkin-date-warn" id="checkinDateWarn" style="display:none"></div>
+
+                <div class="form-group">
+                    <div class="flex items-center justify-between gap-xs" style="margin-bottom:5px">
+                        <label class="form-label" for="checkinSessionSelect" style="margin:0">1. 開催回（どのライブ・販売回か）</label>
+                        <button type="button" class="btn btn-ghost btn-sm" style="height:26px;padding:0 8px;font-size:0.74rem" onclick="MerchApp.toggleCheckinNewSession()">+ 新しい回を作成</button>
+                    </div>
+                    <select class="form-select" id="checkinSessionSelect" onchange="MerchApp.onCheckinSessionChange(this.value)"></select>
+                    <div class="checkin-new-session-box" id="checkinNewSessionBox" style="display:none">
+                        <div class="form-row" style="margin-bottom:8px">
+                            <div>
+                                <label class="m-label-xs">開催回名</label>
+                                <input type="text" class="form-input" id="checkinNewSessName" placeholder="例：SmileRT LIVE Vol.6" style="height:34px;font-size:0.84rem">
+                            </div>
+                            <div>
+                                <label class="m-label-xs">日付</label>
+                                <input type="date" class="form-input" id="checkinNewSessDate" style="height:34px;font-size:0.84rem">
+                            </div>
+                        </div>
+                        <div class="flex justify-end gap-xs">
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="MerchApp.toggleCheckinNewSession(false)">閉じる</button>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="MerchApp.createSessionFromCheckin()">作成して選択</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:0">
+                    <label class="form-label">2. 担当レジ・スタッフ（タップで選択）</label>
+                    <div class="checkin-staff-grid" id="checkinStaffGrid"></div>
+                    <div class="checkin-inline-add">
+                        <input type="text" class="form-input" id="checkinNewStaffInput" placeholder="新しいレジ・スタッフ名を追加" onkeydown="if(event.key==='Enter'){event.preventDefault();MerchApp.addStaffFromCheckin();}">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.addStaffFromCheckin()">追加</button>
+                    </div>
+                </div>
+
+                <div class="checkin-summary-box" id="checkinSummaryBox"></div>
+            </div>
+            <div class="modal-footer checkin-modal-footer">
+                <button type="button" class="btn btn-ghost" onclick="MerchApp.cancelPosCheckin()">キャンセル</button>
+                <button type="button" class="btn btn-primary" id="checkinConfirmBtn" onclick="MerchApp.submitPosCheckin()">この内容でレジを開始</button>
             </div>
         </div>
     </div>

@@ -19,9 +19,16 @@
   const deviceId = genId('dev');
 
   // --- App State ---
+  const MERCH_CHECKIN_KEY = 'smilert_merch_pos_checkin';
   let currentTab = 'pos';
   let currentSessionId = localStorage.getItem(MERCH_SESSION_KEY) || '';
   let currentStaffName = localStorage.getItem(MERCH_STAFF_KEY) || '';
+  let posCheckinConfirmed = null; // { date, sessionId, staffName, at }
+  let topbarSessionTouched = false;
+  let topbarStaffTouched = false;
+  let pendingPosAction = null;
+  let checkinDraftSessionId = '';
+  let checkinDraftStaffName = '';
   let scanMode = 'sell'; // 'sell' | 'inspect'
   let cartItems = []; // 未確定カート明細（お預かり確認後に一括決済）
   let checkoutBusy = false;
@@ -184,7 +191,10 @@
     await store.releaseDeviceHolds(deviceId);
     const defaultSession = await store.ensureDefaultSession();
     if (!currentSessionId || !store.getSessionById(currentSessionId)) {
-      currentSessionId = defaultSession.id;
+      const adminList = store.getAdminSessions();
+      const todayAdmin = adminList.find(s => s.date === todayStr());
+      const todayAny = store.getSessions().find(s => s.date === todayStr());
+      currentSessionId = (todayAdmin && todayAdmin.id) || (adminList[0] && adminList[0].id) || (todayAny && todayAny.id) || defaultSession.id;
       localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
     }
 
@@ -193,6 +203,7 @@
       currentStaffName = presets[0] || 'レジA';
       localStorage.setItem(MERCH_STAFF_KEY, currentStaffName);
     }
+    loadPosCheckin();
 
     store.onChange(() => {
       renderAll();
@@ -213,6 +224,367 @@
     if (id === 'qrBatchDetailModal') {
       openBatchDetailId = null;
       batchDetailCodesOpen = false;
+    }
+    if (id === 'posCheckinModal') {
+      pendingPosAction = null;
+    }
+  }
+
+  // --- POS Check-in (開催回・担当レジの選択忘れ防止) ---
+  function loadPosCheckin() {
+    try {
+      const raw = sessionStorage.getItem(MERCH_CHECKIN_KEY);
+      if (!raw) { posCheckinConfirmed = null; return; }
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.date === todayStr() && parsed.sessionId && parsed.staffName) {
+        posCheckinConfirmed = parsed;
+      } else {
+        posCheckinConfirmed = null;
+      }
+    } catch (_) {
+      posCheckinConfirmed = null;
+    }
+  }
+
+  function savePosCheckin(rec) {
+    posCheckinConfirmed = rec;
+    try {
+      if (rec) sessionStorage.setItem(MERCH_CHECKIN_KEY, JSON.stringify(rec));
+      else sessionStorage.removeItem(MERCH_CHECKIN_KEY);
+    } catch (_) { /* ignore */ }
+  }
+
+  function isPosContextConfirmed() {
+    if (!posCheckinConfirmed) return false;
+    if (posCheckinConfirmed.date !== todayStr()) return false;
+    if (!currentSessionId || !store.getSessionById(currentSessionId)) return false;
+    if (!currentStaffName || !String(currentStaffName).trim()) return false;
+    return posCheckinConfirmed.sessionId === currentSessionId &&
+      posCheckinConfirmed.staffName === currentStaffName;
+  }
+
+  function isCheckinModalOpen() {
+    const el = document.getElementById('posCheckinModal');
+    return Boolean(el && el.classList.contains('active'));
+  }
+
+  function getSessionDateStatus(sessionId) {
+    const sess = store.getSessionById(sessionId);
+    const today = todayStr();
+    const todaySessions = store.getSessions().filter(s => s.date === today);
+    const isDateMismatch = Boolean(sess && sess.date && sess.date !== today);
+    const suggestedToday = (isDateMismatch && todaySessions.length > 0) ? todaySessions[0] : null;
+    return { sess, today, isDateMismatch, suggestedToday };
+  }
+
+  function markPosContextConfirmed(sessionId = currentSessionId, staffName = currentStaffName) {
+    if (!sessionId || !store.getSessionById(sessionId)) return false;
+    const cleanStaff = String(staffName || '').trim();
+    if (!cleanStaff) return false;
+    currentSessionId = sessionId;
+    currentStaffName = cleanStaff;
+    localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
+    localStorage.setItem(MERCH_STAFF_KEY, currentStaffName);
+    topbarSessionTouched = true;
+    topbarStaffTouched = true;
+    savePosCheckin({
+      date: todayStr(),
+      sessionId: currentSessionId,
+      staffName: currentStaffName,
+      at: Date.now()
+    });
+    renderTopbar();
+    renderPosContextStrip();
+    renderSubtotal();
+    renderPosTab();
+    renderSalesTab();
+    return true;
+  }
+
+  function confirmPosContext() {
+    Feedback.unlock();
+    if (!markPosContextConfirmed(currentSessionId, currentStaffName)) {
+      openPosCheckinModal(null);
+      return false;
+    }
+    const sName = store.getSessionName(currentSessionId);
+    showToast(`計上先を確定しました（${sName} / ${currentStaffName}）`, 'success');
+    return true;
+  }
+
+  function switchToTodaySession(andConfirm = false) {
+    const st = getSessionDateStatus(currentSessionId);
+    if (!st.suggestedToday) return;
+    currentSessionId = st.suggestedToday.id;
+    localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
+    if (andConfirm || (posCheckinConfirmed && posCheckinConfirmed.date === todayStr())) {
+      markPosContextConfirmed(currentSessionId, currentStaffName);
+    } else {
+      topbarSessionTouched = true;
+      renderTopbar();
+      renderPosContextStrip();
+      renderSubtotal();
+      renderPosTab();
+    }
+    showToast(`本日の開催回「${st.suggestedToday.name}」に切り替えました`, 'success');
+  }
+
+  function requirePosConfirmed(action) {
+    if (isPosContextConfirmed()) return true;
+    if (isCheckinModalOpen()) return false;
+    Feedback.warn();
+    openPosCheckinModal(action);
+    return false;
+  }
+
+  function openPosCheckinModal(pending = null) {
+    pendingPosAction = pending || null;
+    const sessions = store.getSessions();
+    if (!currentSessionId || !store.getSessionById(currentSessionId)) {
+      const todaySess = sessions.find(s => s.date === todayStr());
+      checkinDraftSessionId = (todaySess && todaySess.id) || (sessions[0] ? sessions[0].id : '');
+    } else {
+      checkinDraftSessionId = currentSessionId;
+    }
+    const presets = store.getState().settings.staffPresets || ['レジA', 'レジB'];
+    checkinDraftStaffName = (currentStaffName && String(currentStaffName).trim()) || presets[0] || 'レジA';
+    const newBox = document.getElementById('checkinNewSessionBox');
+    if (newBox) newBox.style.display = 'none';
+    const newStaffInput = document.getElementById('checkinNewStaffInput');
+    if (newStaffInput) newStaffInput.value = '';
+    renderPosCheckinModal();
+    openModal('posCheckinModal');
+  }
+
+  function cancelPosCheckin() {
+    pendingPosAction = null;
+    closeModal('posCheckinModal');
+  }
+
+  function onCheckinSessionChange(id) {
+    checkinDraftSessionId = id;
+    renderPosCheckinModal();
+  }
+
+  function pickCheckinStaff(name) {
+    checkinDraftStaffName = name;
+    renderPosCheckinModal();
+  }
+
+  function switchCheckinToTodaySession() {
+    const st = getSessionDateStatus(checkinDraftSessionId);
+    if (st.suggestedToday) {
+      checkinDraftSessionId = st.suggestedToday.id;
+      renderPosCheckinModal();
+    }
+  }
+
+  function toggleCheckinNewSession(forceState) {
+    const box = document.getElementById('checkinNewSessionBox');
+    if (!box) return;
+    const next = typeof forceState === 'boolean' ? forceState : (box.style.display === 'none');
+    box.style.display = next ? 'block' : 'none';
+    if (next) {
+      const nameEl = document.getElementById('checkinNewSessName');
+      const dateEl = document.getElementById('checkinNewSessDate');
+      if (dateEl && !dateEl.value) dateEl.value = todayStr();
+      if (nameEl) { nameEl.value = ''; nameEl.focus(); }
+    }
+  }
+
+  async function createSessionFromCheckin() {
+    const nameEl = document.getElementById('checkinNewSessName');
+    const dateEl = document.getElementById('checkinNewSessDate');
+    const name = nameEl ? nameEl.value.trim() : '';
+    const date = (dateEl && dateEl.value) || todayStr();
+    if (!name) {
+      showToast('開催回名を入力してください', 'error');
+      return;
+    }
+    const s = await store.createSession(name, date);
+    checkinDraftSessionId = s.id;
+    toggleCheckinNewSession(false);
+    renderPosCheckinModal();
+    showToast(`開催回「${s.name}」を追加しました`, 'success');
+  }
+
+  async function addStaffFromCheckin() {
+    const input = document.getElementById('checkinNewStaffInput');
+    const name = input ? input.value.trim() : '';
+    if (!name) return;
+    await store.addStaffPreset(name);
+    checkinDraftStaffName = name;
+    if (input) input.value = '';
+    renderPosCheckinModal();
+    showToast(`担当レジ「${name}」を追加して選択しました`, 'success');
+  }
+
+  function renderPosCheckinModal() {
+    const pendEl = document.getElementById('checkinPendingBanner');
+    if (pendEl) {
+      if (pendingPosAction && pendingPosAction.detail) {
+        pendEl.textContent = pendingPosAction.detail;
+        pendEl.style.display = 'block';
+      } else {
+        pendEl.style.display = 'none';
+      }
+    }
+
+    const sel = document.getElementById('checkinSessionSelect');
+    if (sel) {
+      sel.innerHTML = buildSessionOptionsHtml(checkinDraftSessionId, false);
+      if (sel.value) checkinDraftSessionId = sel.value;
+    }
+
+    const dateWarnEl = document.getElementById('checkinDateWarn');
+    const dateSt = getSessionDateStatus(checkinDraftSessionId);
+    if (dateWarnEl) {
+      if (dateSt.isDateMismatch) {
+        const btnHtml = dateSt.suggestedToday
+          ? `<button type="button" class="btn btn-primary btn-sm" onclick="MerchApp.switchCheckinToTodaySession()">本日の回「${escHtml(dateSt.suggestedToday.name)}」に切替</button>`
+          : '';
+        dateWarnEl.innerHTML = `<span><strong>日付注意：</strong>選択中の開催回は <strong>${escHtml(dateSt.sess.date)}</strong> です（本日 ${escHtml(dateSt.today)}）</span>${btnHtml}`;
+        dateWarnEl.style.display = 'flex';
+      } else {
+        dateWarnEl.style.display = 'none';
+      }
+    }
+
+    const staffWrap = document.getElementById('checkinStaffGrid');
+    if (staffWrap) {
+      const presets = [...(store.getState().settings.staffPresets || ['レジA', 'レジB'])];
+      if (checkinDraftStaffName && !presets.includes(checkinDraftStaffName)) presets.unshift(checkinDraftStaffName);
+      staffWrap.innerHTML = presets.map(name => {
+        const isSel = name === checkinDraftStaffName;
+        return `<button type="button" class="checkin-staff-chip ${isSel ? 'selected' : ''}" data-staff="${escHtml(name)}" onclick="MerchApp.pickCheckinStaff(this.dataset.staff)">${escHtml(name)}</button>`;
+      }).join('');
+    }
+
+    const sumEl = document.getElementById('checkinSummaryBox');
+    if (sumEl) {
+      const sName = store.getSessionName(checkinDraftSessionId, '未選択');
+      const sDate = dateSt.sess && dateSt.sess.date ? `（${dateSt.sess.date}）` : '';
+      sumEl.innerHTML = `計上先：<strong>${escHtml(sName)}${escHtml(sDate)}</strong> ／ 担当：<strong>${escHtml(checkinDraftStaffName || '未選択')}</strong>`;
+    }
+
+    const btn = document.getElementById('checkinConfirmBtn');
+    if (btn) {
+      btn.textContent = (pendingPosAction && pendingPosAction.label) || 'この内容でレジを開始';
+      btn.disabled = !checkinDraftSessionId || !String(checkinDraftStaffName || '').trim();
+    }
+  }
+
+  async function submitPosCheckin() {
+    Feedback.unlock();
+    if (!checkinDraftSessionId || !store.getSessionById(checkinDraftSessionId)) {
+      showToast('開催回を選択してください', 'error');
+      return;
+    }
+    const staff = String(checkinDraftStaffName || '').trim();
+    if (!staff) {
+      showToast('担当レジ・スタッフを選択してください', 'error');
+      return;
+    }
+    const action = pendingPosAction;
+    pendingPosAction = null;
+    markPosContextConfirmed(checkinDraftSessionId, staff);
+    closeModal('posCheckinModal');
+    const sName = store.getSessionName(currentSessionId);
+    showToast(`計上先を設定しました（${sName} / ${currentStaffName}）`, 'success');
+    if (action && typeof action.run === 'function') {
+      await action.run();
+    }
+  }
+
+  function renderPosContextStrip() {
+    const strip = document.getElementById('posContextStrip');
+    const topbar = document.querySelector('.merch-topbar');
+    const subMeta = document.getElementById('subtotalContextMeta');
+    const confirmed = isPosContextConfirmed();
+    const dateSt = getSessionDateStatus(currentSessionId);
+    const sessName = store.getSessionName(currentSessionId, '未設定');
+    const staffName = currentStaffName || '未設定';
+
+    if (topbar) topbar.classList.toggle('needs-confirm', !confirmed);
+
+    if (subMeta) {
+      if (!confirmed) {
+        subMeta.textContent = `· ${sessName} / ${staffName}（未確認）`;
+        subMeta.className = 'subtotal-context-meta warn';
+      } else if (dateSt.isDateMismatch) {
+        subMeta.textContent = `· ${sessName}（別日） / ${staffName}`;
+        subMeta.className = 'subtotal-context-meta warn';
+      } else {
+        subMeta.textContent = `· ${sessName} / ${staffName}`;
+        subMeta.className = 'subtotal-context-meta';
+      }
+    }
+
+    if (!strip) return;
+
+    if (!confirmed) {
+      strip.className = 'pos-context-strip needs-confirm';
+      let hintText = 'スキャン・会計前に開催回と担当レジを確認してください';
+      if (dateSt.isDateMismatch && dateSt.suggestedToday) {
+        hintText = `選択中（${dateSt.sess.date}）は別日です。本日の回「${dateSt.suggestedToday.name}」があります`;
+      } else if (dateSt.isDateMismatch) {
+        hintText = `日付注意：選択中の開催回は ${dateSt.sess.date} です（本日 ${dateSt.today}）`;
+      } else if (topbarSessionTouched && !topbarStaffTouched) {
+        hintText = '担当レジも確認して「このまま開始」または「変更」を押してください';
+      } else if (!topbarSessionTouched && topbarStaffTouched) {
+        hintText = '開催回も確認して「このまま開始」または「変更」を押してください';
+      }
+      const todaySwitchBtn = (dateSt.isDateMismatch && dateSt.suggestedToday)
+        ? `<button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.switchToTodaySession(true)">本日の回で開始</button>`
+        : `<button type="button" class="btn btn-primary btn-sm" onclick="MerchApp.confirmPosContext()">このまま開始</button>`;
+      strip.innerHTML = `
+        <div class="pos-context-main">
+          <div class="pos-context-row">
+            <span class="m-tag warn">要確認</span>
+            <span class="pos-context-val">${escHtml(sessName)}</span>
+            <span class="pos-context-sep">／</span>
+            <span class="pos-context-val">${escHtml(staffName)}</span>
+          </div>
+          <div class="pos-context-hint ${dateSt.isDateMismatch ? 'warn' : ''}">${escHtml(hintText)}</div>
+        </div>
+        <div class="pos-context-actions">
+          ${todaySwitchBtn}
+          <button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.openPosCheckinModal()">変更する</button>
+        </div>
+      `;
+    } else if (dateSt.isDateMismatch) {
+      strip.className = 'pos-context-strip date-warn';
+      strip.innerHTML = `
+        <div class="pos-context-main">
+          <div class="pos-context-row">
+            <span class="m-tag warn">別日</span>
+            <span class="pos-context-val">${escHtml(sessName)}</span>
+            <span class="pos-context-sep">／</span>
+            <span class="pos-context-val">${escHtml(staffName)}</span>
+          </div>
+          <div class="pos-context-hint warn">開催回の日付（${escHtml(dateSt.sess.date)}）が本日（${escHtml(dateSt.today)}）と異なります</div>
+        </div>
+        <div class="pos-context-actions">
+          ${dateSt.suggestedToday ? `<button type="button" class="btn btn-primary btn-sm" onclick="MerchApp.switchToTodaySession(true)">本日の回へ切替</button>` : ''}
+          <button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.openPosCheckinModal()">変更</button>
+        </div>
+      `;
+    } else {
+      strip.className = 'pos-context-strip confirmed';
+      strip.innerHTML = `
+        <div class="pos-context-main">
+          <div class="pos-context-row">
+            <span class="pos-context-dot" aria-hidden="true"></span>
+            <span style="font-size:0.74rem;font-weight:600;color:var(--m-ink-3)">計上先</span>
+            <span class="pos-context-val">${escHtml(sessName)}</span>
+            <span class="pos-context-sep">／</span>
+            <span class="pos-context-val">${escHtml(staffName)}</span>
+          </div>
+        </div>
+        <div class="pos-context-actions">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="MerchApp.openPosCheckinModal()">変更</button>
+        </div>
+      `;
     }
   }
 
@@ -259,7 +631,10 @@
     const sessSel = document.getElementById('sessionSelect');
     if (sessSel) {
       if (sessions.length && !store.getSessionById(currentSessionId)) {
-        currentSessionId = sessions[0].id;
+        const adminList = store.getAdminSessions();
+        const todayAdmin = adminList.find(s => s.date === todayStr());
+        const todayAny = sessions.find(s => s.date === todayStr());
+        currentSessionId = (todayAdmin && todayAdmin.id) || (adminList[0] && adminList[0].id) || (todayAny && todayAny.id) || sessions[0].id;
         localStorage.setItem(MERCH_SESSION_KEY, currentSessionId);
       }
       sessSel.innerHTML = buildSessionOptionsHtml(currentSessionId, false);
@@ -276,18 +651,32 @@
   }
 
   function selectSession(id) {
+    const wasConfirmedToday = Boolean(posCheckinConfirmed && posCheckinConfirmed.date === todayStr());
     currentSessionId = id;
     localStorage.setItem(MERCH_SESSION_KEY, id);
+    topbarSessionTouched = true;
+    if (wasConfirmedToday || (topbarSessionTouched && topbarStaffTouched)) {
+      savePosCheckin({ date: todayStr(), sessionId: currentSessionId, staffName: currentStaffName, at: Date.now() });
+    }
     renderTopbar();
+    renderPosContextStrip();
+    renderSubtotal();
     renderPosTab();
     renderSalesTab();
     showToast(`開催回を「${store.getSessionName(id)}」に切り替えました`, 'info');
   }
 
   function selectStaff(name) {
+    const wasConfirmedToday = Boolean(posCheckinConfirmed && posCheckinConfirmed.date === todayStr());
     currentStaffName = name;
     localStorage.setItem(MERCH_STAFF_KEY, name);
+    topbarStaffTouched = true;
+    if (wasConfirmedToday || (topbarSessionTouched && topbarStaffTouched)) {
+      savePosCheckin({ date: todayStr(), sessionId: currentSessionId, staffName: currentStaffName, at: Date.now() });
+    }
     renderTopbar();
+    renderPosContextStrip();
+    renderSubtotal();
     showToast(`担当レジを「${name}」に設定しました`, 'info');
   }
 
@@ -543,6 +932,19 @@
     const input = document.getElementById('receivedCashInput');
     const rawCash = input ? input.value.trim() : '';
 
+    // カート内容とお預かり金額が揃っている（実際に決済できる）のに未確認なら、売上計上前に1タップ確認を挟む
+    const { total, count, hasInvalid } = evaluateCart();
+    const cashVal = rawCash === '' ? NaN : Number(rawCash);
+    const cashEnough = (total === 0 && rawCash === '') || (!isNaN(cashVal) && cashVal >= total);
+    if (count > 0 && !hasInvalid && cashEnough) {
+      if (!requirePosConfirmed({
+        type: 'checkout',
+        label: 'この内容で会計を確定',
+        detail: `会計確定前の確認（${count}点 · ${formatYen(total)}）`,
+        run: () => confirmCheckout()
+      })) return;
+    }
+
     checkoutBusy = true;
     updateChangeCalc();
     try {
@@ -659,8 +1061,17 @@
 
   async function toggleCamera() {
     Feedback.unlock();
-    if (camActive) stopCamera();
-    else await startCamera();
+    if (camActive) {
+      stopCamera();
+      return;
+    }
+    if (!requirePosConfirmed({
+      type: 'camera',
+      label: 'この内容でカメラを起動',
+      detail: 'カメラ起動前に、今回の開催回と担当レジを確認してください',
+      run: () => startCamera()
+    })) return;
+    await startCamera();
   }
 
   async function startCamera() {
@@ -814,6 +1225,15 @@
   async function handleScannedCode(rawText, fromCamera) {
     const code = String(rawText || '').trim();
     if (!code) return;
+    if (scanMode === 'sell' && !isPosContextConfirmed()) {
+      requirePosConfirmed({
+        type: 'scan',
+        label: 'この内容でスキャン続行',
+        detail: `スキャン保留中（${code}）：確認後にそのままカートへ追加されます`,
+        run: () => handleScannedCode(code, false)
+      });
+      return;
+    }
     const now = Date.now();
     if (fromCamera) {
       if (code === lastScanCode && (now - lastScanAt) < 2500) return;
@@ -913,6 +1333,12 @@
   // --- Tap / Manual Add to Cart (全商品リアルタイム在庫枠仮確保) ---
   async function tapSell(productId, variantId, method = 'tap') {
     Feedback.unlock();
+    if (!requirePosConfirmed({
+      type: 'tap',
+      label: 'この内容でカートに追加',
+      detail: '商品追加前に、今回の開催回と担当レジを確認してください（確認後に自動でカートへ追加されます）',
+      run: () => tapSell(productId, variantId, method)
+    })) return;
     const tapKey = `${productId}::${variantId}`;
     const now = Date.now();
     if (method === 'tap' && tapKey === lastTapKey && (now - lastTapAt) < 250) return;
@@ -3110,6 +3536,12 @@
       showToast('先に商品を追加してください', 'error');
       return;
     }
+    if (!requirePosConfirmed({
+      type: 'manual',
+      label: 'この内容で手動販売を開く',
+      detail: '手動販売前に、今回の開催回と担当レジを確認してください',
+      run: () => openManualSaleModal()
+    })) return;
     sel.innerHTML = products.map(p => `<option value="${escHtml(p.id)}">${escHtml(p.name)}（${p.type === 'random' ? 'ランダム' : '通常'}）</option>`).join('');
     renderManualSaleVariants();
     openModal('manualSaleModal');
@@ -3139,8 +3571,10 @@
   // --- Render All ---
   function renderAll() {
     renderTopbar();
+    renderPosContextStrip();
     renderSubtotal();
     renderPosTab();
+    if (isCheckinModalOpen()) renderPosCheckinModal();
     const manualModal = document.getElementById('manualSaleModal');
     if (manualModal && manualModal.classList.contains('active')) renderManualSaleVariants();
     const batchModal = document.getElementById('qrBatchDetailModal');
@@ -3187,6 +3621,18 @@
     switchTab,
     selectSession,
     selectStaff,
+    isPosContextConfirmed,
+    confirmPosContext,
+    switchToTodaySession,
+    openPosCheckinModal,
+    cancelPosCheckin,
+    onCheckinSessionChange,
+    pickCheckinStaff,
+    switchCheckinToTodaySession,
+    toggleCheckinNewSession,
+    createSessionFromCheckin,
+    addStaffFromCheckin,
+    submitPosCheckin,
     toggleSound,
     toggleTheme,
     updateChangeCalc,
