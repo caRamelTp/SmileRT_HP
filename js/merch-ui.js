@@ -31,6 +31,8 @@
   let checkinDraftStaffName = '';
   let scanMode = 'sell'; // 'sell' | 'inspect'
   let cartItems = []; // 未確定カート明細（お預かり確認後に一括決済）
+  let cartFreeReasonPreset = '特典';
+  let cartFreeReasonCustom = '';
   let checkoutBusy = false;
 
   // Camera state
@@ -711,11 +713,56 @@
   }
 
   // --- Cart Evaluation, Subtotal & Change Calculator ---
+  function getEffectiveFreeReason() {
+    return (cartFreeReasonCustom || '').trim() || cartFreeReasonPreset || '特典';
+  }
+
+  function resetFreeReasonState() {
+    cartFreeReasonPreset = '特典';
+    cartFreeReasonCustom = '';
+    const input = document.getElementById('cartFreeReasonInput');
+    if (input) input.value = '';
+  }
+
+  function toggleCartItemFree(index) {
+    if (index < 0 || index >= cartItems.length) return;
+    cartItems[index].isFree = !cartItems[index].isFree;
+    renderSubtotal(true);
+  }
+
+  function toggleAllCartFree() {
+    if (cartItems.length === 0) return;
+    const allFree = cartItems.every(it => Boolean(it.isFree));
+    cartItems.forEach(it => { it.isFree = !allFree; });
+    renderSubtotal(true);
+  }
+
+  function setCartFreeReasonPreset(preset) {
+    cartFreeReasonPreset = preset || '特典';
+    renderFreeReasonBar();
+  }
+
+  function onCartFreeReasonInput(val) {
+    cartFreeReasonCustom = String(val || '');
+  }
+
+  function renderFreeReasonBar() {
+    const bar = document.getElementById('cartFreeReasonBar');
+    if (!bar) return;
+    const hasFree = cartItems.some(it => Boolean(it.isFree));
+    bar.style.display = hasFree ? 'flex' : 'none';
+    if (!hasFree) return;
+    document.querySelectorAll('#cartFreeReasonChips .free-reason-chip').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.reason === cartFreeReasonPreset);
+    });
+  }
+
   function evaluateCart() {
     const state = store.getState();
     const variantSeen = {};
     const evaluated = [];
     let total = 0;
+    let freeCount = 0;
     let hasInvalid = false;
 
     for (const item of cartItems) {
@@ -725,14 +772,14 @@
       variantSeen[key] = (variantSeen[key] || 0) + 1;
 
       let invalidReason = '';
-      let latestPrice = Number(item.price) || 0;
+      let originalPrice = Number(item.originalPrice != null ? item.originalPrice : item.price) || 0;
 
       if (!prod || !variant) {
         invalidReason = '商品削除済';
       } else if (prod.archived) {
         invalidReason = '販売停止中';
       } else {
-        latestPrice = store.getVariantPrice(prod, variant);
+        originalPrice = store.getVariantPrice(prod, variant);
         if (item.qrCode && item.qrKind === 'unique') {
           const qr = state.qrCodes[item.qrCode];
           const activeHold = store.getActiveQrHold(qr);
@@ -750,13 +797,16 @@
         }
       }
 
+      const isFree = Boolean(item.isFree);
+      const effectivePrice = isFree ? 0 : originalPrice;
+      if (isFree) freeCount++;
       if (invalidReason) hasInvalid = true;
-      total += latestPrice;
+      total += effectivePrice;
       const latestSecret = Boolean(variant ? variant.isSecret : item.isSecret);
-      evaluated.push({ ...item, price: latestPrice, isSecret: latestSecret, invalidReason });
+      evaluated.push({ ...item, originalPrice, price: effectivePrice, isFree, isSecret: latestSecret, invalidReason });
     }
 
-    return { evaluated, total, count: evaluated.length, hasInvalid };
+    return { evaluated, total, count: evaluated.length, freeCount, hasInvalid };
   }
 
   function getInCartCount(productId, variantId) {
@@ -764,10 +814,11 @@
   }
 
   function renderSubtotal(withBump = false) {
-    const { evaluated, total, count } = evaluateCart();
+    const { evaluated, total, count, freeCount } = evaluateCart();
     const amtEl = document.getElementById('subtotalAmount');
     const cntEl = document.getElementById('subtotalCount');
     const clearBtn = document.getElementById('clearCartBtn');
+    const allFreeBtn = document.getElementById('toggleAllFreeBtn');
     const listEl = document.getElementById('cartItemsList');
 
     if (amtEl) {
@@ -778,8 +829,16 @@
         amtEl.classList.add('bump');
       }
     }
-    if (cntEl) cntEl.textContent = `${count}点`;
+    if (cntEl) cntEl.textContent = freeCount > 0 ? `${count}点（内 無料${freeCount}）` : `${count}点`;
     if (clearBtn) clearBtn.disabled = count === 0;
+    if (allFreeBtn) {
+      if (count === 0) {
+        allFreeBtn.style.display = 'none';
+      } else {
+        allFreeBtn.style.display = 'inline-flex';
+        allFreeBtn.textContent = (freeCount === count) ? '通常価格に戻す' : 'すべて無料';
+      }
+    }
 
     if (listEl) {
       if (count === 0) {
@@ -787,37 +846,47 @@
         listEl.innerHTML = '';
       } else {
         listEl.style.display = 'flex';
-        listEl.innerHTML = evaluated.map((it, idx) => `
-          <div class="cart-row ${it.invalidReason ? 'invalid' : ''}">
+        listEl.innerHTML = evaluated.map((it, idx) => {
+          const priceHtml = it.isFree
+            ? `<span class="cart-price-stack tnum">${it.originalPrice > 0 ? `<span class="cart-price-orig">${formatYen(it.originalPrice)}</span>` : ''}<span class="cart-price-free">¥0</span></span>`
+            : `<span class="tnum" style="font-weight:700">${formatYen(it.price)}</span>`;
+          return `
+          <div class="cart-row ${it.invalidReason ? 'invalid' : ''} ${it.isFree ? 'is-free' : ''}">
             <div style="min-width:0;flex:1">
-              <div style="font-weight:600" class="truncate">
+              <div class="flex items-center gap-xs" style="min-width:0;font-weight:600">
                 <span class="color-dot" style="background:${escHtml(it.variantColor || '#7cb9cc')}"></span>
-                ${escHtml(it.productName)} / ${escHtml(it.variantName)}
-                ${it.isSecret ? `<span class="m-tag secret" style="margin-left:5px">シークレット</span>` : ''}
-                ${it.invalidReason ? `<span class="m-tag err" style="margin-left:6px">${escHtml(it.invalidReason)}</span>` : ''}
+                <span class="truncate">${escHtml(it.productName)} / ${escHtml(it.variantName)}</span>
+                ${it.isSecret ? `<span class="m-tag secret" style="height:18px;padding:0 5px;font-size:0.65rem;flex-shrink:0">シークレット</span>` : ''}
+                ${it.invalidReason ? `<span class="m-tag err" style="height:18px;padding:0 5px;font-size:0.65rem;flex-shrink:0">${escHtml(it.invalidReason)}</span>` : ''}
               </div>
               <div class="text-small tnum" style="font-size:0.73rem">
-                ${it.qrCode ? `QR: ${escHtml(it.qrCode)}` : (it.method === 'manual' ? '手動追加' : 'タップ追加')}
+                ${it.qrCode ? `QR: ${escHtml(it.qrCode)}` : (it.method === 'manual' ? '手動追加' : 'タップ追加')}${it.isFree ? ' · 無料配布対象' : ''}
               </div>
             </div>
-            <div class="flex items-center gap-sm">
-              <span class="tnum" style="font-weight:700">${formatYen(it.price)}</span>
+            <div class="cart-row-right">
+              <button type="button" class="cart-free-btn ${it.isFree ? 'active' : ''}" aria-pressed="${it.isFree ? 'true' : 'false'}" onclick="MerchApp.toggleCartItemFree(${idx})" title="${it.isFree ? '通常価格に戻す' : 'この商品を無料（¥0）にする'}">${it.isFree ? '無料中' : '無料'}</button>
+              ${priceHtml}
               <button class="btn btn-ghost btn-sm" style="color:var(--m-err);padding:0.15rem 0.45rem" onclick="MerchApp.removeCartItem(${idx})" title="カートから外す">✕</button>
             </div>
-          </div>
-        `).join('');
+          </div>`;
+        }).join('');
       }
     }
 
+    renderFreeReasonBar();
     updateChangeCalc();
   }
 
   function updateChangeCalc() {
-    const { total, count, hasInvalid } = evaluateCart();
+    const { total, count, freeCount, hasInvalid } = evaluateCart();
     const input = document.getElementById('receivedCashInput');
     const disp = document.getElementById('changeDisplay');
     const confirmBtn = document.getElementById('checkoutConfirmBtn');
     if (!input || !disp) return;
+
+    if (confirmBtn) {
+      confirmBtn.textContent = (count > 0 && freeCount > 0 && total === 0) ? '無料で確定' : '会計を確定';
+    }
 
     if (count === 0) {
       disp.textContent = '商品を追加してください';
@@ -834,8 +903,9 @@
     }
 
     if (total === 0) {
-      const cash = input.value ? Math.max(0, Math.floor(Number(input.value) || 0)) : 0;
-      disp.textContent = `お釣り ${formatYen(cash)}`;
+      const raw = input.value.trim();
+      const cash = raw ? Math.max(0, Math.floor(Number(raw) || 0)) : 0;
+      disp.textContent = (!raw && freeCount > 0) ? 'お預かり不要（無料配布）' : `お釣り ${formatYen(cash)}`;
       disp.className = 'change-display tnum ok';
       if (confirmBtn) confirmBtn.disabled = checkoutBusy;
       return;
@@ -905,6 +975,7 @@
   async function resetSubtotal() {
     const itemsCopy = [...cartItems];
     cartItems = [];
+    resetFreeReasonState();
     const input = document.getElementById('receivedCashInput');
     if (input) input.value = '';
     for (const it of itemsCopy) {
@@ -948,24 +1019,33 @@
     checkoutBusy = true;
     updateChangeCalc();
     try {
+      const usedFreeReason = getEffectiveFreeReason();
       const res = await store.checkoutCart({
         items: cartItems,
         receivedCash: rawCash,
         sessionId: currentSessionId,
         staffName: currentStaffName,
-        deviceId
+        deviceId,
+        freeReason: usedFreeReason
       });
 
       if (res.ok) {
         Feedback.checkout();
         flashViewport('flash-ok');
-        const subText = `${res.count}点 · 合計 ${formatYen(res.totalAmount)} · お釣り ${formatYen(res.changeAmount)}`;
-        showScanHud('ok', '会計完了', `お釣り ${formatYen(res.changeAmount)}`, `${res.count}点 · 合計 ${formatYen(res.totalAmount)}`, 1400);
-        setScanBanner('ok', `会計確定（${res.count}点 / ${formatYen(res.totalAmount)}）`, `お預かり ${formatYen(res.receivedCash)} ｜ お釣り ${formatYen(res.changeAmount)} ｜ 担当: ${currentStaffName}`, { pulse: true, countUp: true, badge: '会計完了' });
+        const isAllFree = res.totalAmount === 0 && (res.freeCount || 0) > 0;
+        const freeNote = (res.freeCount || 0) > 0 ? `（内 無料${res.freeCount}点: ${usedFreeReason}）` : '';
+        if (isAllFree) {
+          showScanHud('ok', '無料配布完了', `¥0（無料 ${res.freeCount}点）`, `理由: ${usedFreeReason} · 在庫更新済`, 1400);
+          setScanBanner('ok', `無料配布を確定（${res.count}点 / ¥0）`, `理由: ${usedFreeReason} ｜ 担当: ${currentStaffName} ｜ 売上金額 ¥0・在庫のみ減算しました`, { pulse: true, countUp: true, badge: '無料配布' });
+        } else {
+          showScanHud('ok', '会計完了', `お釣り ${formatYen(res.changeAmount)}`, `${res.count}点 · 合計 ${formatYen(res.totalAmount)}`, 1400);
+          setScanBanner('ok', `会計確定（${res.count}点 / ${formatYen(res.totalAmount)}）${freeNote}`, `お預かり ${formatYen(res.receivedCash)} ｜ お釣り ${formatYen(res.changeAmount)} ｜ 担当: ${currentStaffName}`, { pulse: true, countUp: true, badge: '会計完了' });
+        }
         cartItems = [];
+        resetFreeReasonState();
         if (input) input.value = '';
         renderAll();
-        showToast(`会計を確定しました（${subText}）`, 'success');
+        showToast(isAllFree ? `無料配布を確定しました（${res.count}点 · ¥0）` : `会計を確定しました（${res.count}点 · 合計 ${formatYen(res.totalAmount)} · お釣り ${formatYen(res.changeAmount)}）`, 'success');
       } else {
         Feedback.error();
         flashViewport('flash-err');
@@ -1433,12 +1513,13 @@
         recentWrap.innerHTML = list.map(s => `
           <div class="recent-row ${s.cancelled ? 'cancelled' : ''}">
             <div style="min-width:0;flex:1">
-              <div style="font-weight:600" class="truncate">
+              <div class="flex items-center gap-xs" style="min-width:0;font-weight:600">
                 <span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span>
-                ${escHtml(s.productName)} / ${escHtml(s.variantName)}
+                <span class="truncate">${escHtml(s.productName)} / ${escHtml(s.variantName)}</span>
+                ${s.isFree ? `<span class="m-tag free" style="height:18px;padding:0 5px;font-size:0.65rem;flex-shrink:0">無料</span>` : ''}
               </div>
               <div class="text-small tnum" style="font-size:0.74rem">
-                ${formatTimeShort(s.timestamp)} ｜ ${escHtml(s.staffName)} ｜ ${formatYen(s.price)}${s.qrCode ? ` ｜ ${escHtml(s.qrCode)}` : ''}
+                ${formatTimeShort(s.timestamp)} ｜ ${escHtml(s.staffName)} ｜ ${s.isFree ? `¥0${s.freeReason ? ` (${escHtml(s.freeReason)})` : ''}` : formatYen(s.price)}${s.qrCode ? ` ｜ ${escHtml(s.qrCode)}` : ''}
               </div>
             </div>
             ${s.cancelled
@@ -1807,6 +1888,7 @@
     const fSess = document.getElementById('salesFilterSession');
     const fStaff = document.getElementById('salesFilterStaff');
     const fProd = document.getElementById('salesFilterProduct');
+    const fKind = document.getElementById('salesFilterKind');
     const showCanc = document.getElementById('salesShowCancelled');
 
     const prevSess = fSess ? (fSess.value || currentSessionId || 'all') : 'all';
@@ -1829,6 +1911,7 @@
       sessionId: fSess ? fSess.value : 'all',
       staffName: fStaff ? fStaff.value : 'all',
       productId: fProd ? fProd.value : 'all',
+      saleKind: fKind ? fKind.value : 'all',
       includeCancelled: Boolean(showCanc && showCanc.checked)
     };
 
@@ -1838,13 +1921,17 @@
 
     const totalRev = validSales.reduce((a, s) => a + (Number(s.price) || 0), 0);
     const totalQty = validSales.length;
+    const freeSales = validSales.filter(s => Boolean(s.isFree));
+    const freeQty = freeSales.length;
+    const paidQty = totalQty - freeQty;
+    const freeOriginalVal = freeSales.reduce((a, s) => a + (Number(s.originalPrice != null ? s.originalPrice : s.price) || 0), 0);
     const qrQty = validSales.filter(s => s.method === 'qr').length;
 
     const kpi = document.getElementById('salesKpiGrid');
     if (kpi) {
       kpi.innerHTML = `
-        <div class="kpi-card primary"><div class="k">売上合計</div><div class="v tnum">${formatYen(totalRev)}</div></div>
-        <div class="kpi-card"><div class="k">販売点数</div><div class="v tnum">${totalQty}点</div></div>
+        <div class="kpi-card primary"><div class="k">売上合計</div><div class="v tnum">${formatYen(totalRev)}</div>${freeQty > 0 ? `<div class="sub tnum">無料配布分 定価計 ${formatYen(freeOriginalVal)}</div>` : ''}</div>
+        <div class="kpi-card"><div class="k">販売・配布点数</div><div class="v tnum">${totalQty}点</div>${freeQty > 0 ? `<div class="sub tnum">有料 ${paidQty}点 · 無料 ${freeQty}点</div>` : ''}</div>
         <div class="kpi-card"><div class="k">QR販売</div><div class="v tnum">${qrQty}点</div></div>
         <div class="kpi-card"><div class="k">取り消し</div><div class="v tnum" style="color:var(--m-ink-3)">${cancelledCount}件</div></div>
       `;
@@ -1853,11 +1940,12 @@
     const byStaff = {};
     validSales.forEach(s => {
       const k = s.staffName || '不明';
-      if (!byStaff[k]) byStaff[k] = { staff: k, count: 0, amount: 0 };
+      if (!byStaff[k]) byStaff[k] = { staff: k, count: 0, freeCount: 0, amount: 0 };
       byStaff[k].count++;
+      if (s.isFree) byStaff[k].freeCount++;
       byStaff[k].amount += Number(s.price) || 0;
     });
-    const staffRows = Object.values(byStaff).sort((a, b) => b.amount - a.amount);
+    const staffRows = Object.values(byStaff).sort((a, b) => b.amount - a.amount || b.count - a.count);
     const staffWrap = document.getElementById('salesByStaffContainer');
     if (staffWrap) {
       if (staffRows.length === 0) {
@@ -1868,7 +1956,7 @@
           <tbody>
             ${staffRows.map(r => `<tr>
               <td style="font-weight:600">${escHtml(r.staff)}</td>
-              <td class="tnum" style="text-align:right">${r.count}点</td>
+              <td class="tnum" style="text-align:right">${r.count}点${r.freeCount > 0 ? ` <span class="text-small">(無料${r.freeCount})</span>` : ''}</td>
               <td class="tnum" style="text-align:right;font-weight:700">${formatYen(r.amount)}</td>
             </tr>`).join('')}
           </tbody>
@@ -1896,8 +1984,9 @@
         if (p && store.getVariants(p).some(v => v.isSecret)) hasSecretRandomInScope = true;
       }
       const k = `${s.productId}::${s.variantId}`;
-      if (!byVar[k]) byVar[k] = { label: `${s.productName} / ${s.variantName}`, color: s.variantColor || '#7cb9cc', isSecret: sec, count: 0, amount: 0 };
+      if (!byVar[k]) byVar[k] = { label: `${s.productName} / ${s.variantName}`, color: s.variantColor || '#7cb9cc', isSecret: sec, count: 0, freeCount: 0, amount: 0 };
       byVar[k].count++;
+      if (s.isFree) byVar[k].freeCount++;
       byVar[k].amount += Number(s.price) || 0;
     });
     const varRows = Object.values(byVar).sort((a, b) => b.count - a.count);
@@ -1919,7 +2008,7 @@
           <div style="margin-bottom:10px">
             <div class="flex justify-between items-center" style="font-size:0.83rem;gap:6px">
               <span class="flex items-center gap-xs" style="min-width:0;flex:1"><span class="color-dot" style="background:${escHtml(r.color)}"></span><span class="truncate">${escHtml(r.label)}</span>${r.isSecret ? `<span class="m-tag secret" style="height:18px;padding:0 6px;font-size:0.66rem;flex-shrink:0">シークレット</span>` : ''}</span>
-              <span class="tnum" style="white-space:nowrap;flex-shrink:0"><strong>${r.count}点</strong> · ${formatYen(r.amount)}</span>
+              <span class="tnum" style="white-space:nowrap;flex-shrink:0"><strong>${r.count}点</strong>${r.freeCount > 0 ? `<span class="text-small"> (無料${r.freeCount})</span>` : ''} · ${formatYen(r.amount)}</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${Math.round((r.count / maxCnt) * 100)}%;background:${escHtml(r.color)}"></div></div>
           </div>
@@ -1936,20 +2025,27 @@
       } else {
         histWrap.innerHTML = `<table class="data-table m-card-table">
           <thead><tr><th>日時</th><th>開催回</th><th>商品 / 種類</th><th>方法</th><th>担当</th><th style="text-align:right">金額</th><th style="text-align:center">操作</th></tr></thead>
-          <tbody>${displaySales.slice(0, 200).map(s => `
+          <tbody>${displaySales.slice(0, 200).map(s => {
+            const freeBadge = s.isFree
+              ? ` <span class="m-tag free" style="height:18px;padding:0 6px;font-size:0.66rem">無料${s.freeReason ? ` · ${escHtml(s.freeReason)}` : ''}</span>`
+              : '';
+            const priceCell = s.isFree
+              ? `<span class="cart-price-free">¥0</span>${(Number(s.originalPrice) || 0) > 0 ? ` <span class="text-small" style="text-decoration:line-through;font-weight:400">${formatYen(s.originalPrice)}</span>` : ''}`
+              : formatYen(s.price);
+            return `
             <tr style="${s.cancelled ? 'opacity:0.48;text-decoration:line-through' : ''}">
               <td class="tnum mc-meta">${formatDateTime(s.timestamp)}</td>
               <td class="col-wrap mc-meta">${escHtml(store.getSessionName(s.sessionId, s.sessionName))}</td>
-              <td class="col-wrap mc-title"><span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span> ${escHtml(s.productName)} / ${escHtml(s.variantName)}</td>
+              <td class="col-wrap mc-title"><span class="color-dot" style="background:${escHtml(s.variantColor || '#7cb9cc')}"></span> ${escHtml(s.productName)} / ${escHtml(s.variantName)}${freeBadge}</td>
               <td class="tnum mc-meta">${s.method === 'qr' ? `QR (${escHtml(s.qrCode || '')})` : (s.method === 'tap' ? 'タップ' : '手動')}</td>
               <td class="mc-meta">${escHtml(s.staffName)}</td>
-              <td class="tnum mc-price" style="text-align:right;font-weight:600">${formatYen(s.price)}</td>
+              <td class="tnum mc-price" style="text-align:right;font-weight:600">${priceCell}</td>
               <td class="mc-actions-inline" style="text-align:center">${s.cancelled
                 ? `<span class="m-tag err">取消済</span>`
                 : `<button class="btn btn-ghost btn-sm" style="color:var(--m-err);padding:0.2rem 0.5rem" onclick="MerchApp.undoSale('${escHtml(s.id)}')">取消</button>`
               }</td>
-            </tr>
-          `).join('')}</tbody>
+            </tr>`;
+          }).join('')}</tbody>
         </table>`;
       }
     }
@@ -1959,10 +2055,12 @@
     const fSess = document.getElementById('salesFilterSession');
     const fStaff = document.getElementById('salesFilterStaff');
     const fProd = document.getElementById('salesFilterProduct');
+    const fKind = document.getElementById('salesFilterKind');
     const count = store.exportSalesCsv({
       sessionId: fSess ? fSess.value : 'all',
       staffName: fStaff ? fStaff.value : 'all',
-      productId: fProd ? fProd.value : 'all'
+      productId: fProd ? fProd.value : 'all',
+      saleKind: fKind ? fKind.value : 'all'
     });
     showToast(`${count}件の売上CSVをダウンロードしました`, 'success');
   }
@@ -3639,6 +3737,10 @@
     setExactCash,
     addCash,
     clearCashInput,
+    toggleCartItemFree,
+    toggleAllCartFree,
+    setCartFreeReasonPreset,
+    onCartFreeReasonInput,
     removeCartItem,
     forceReleaseHold,
     confirmCheckout,

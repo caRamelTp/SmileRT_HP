@@ -132,6 +132,14 @@
             background: rgba(224, 176, 92, 0.16); color: #ecc272;
             border-color: rgba(224, 176, 92, 0.34);
         }
+        .m-tag.free {
+            background: rgba(15, 118, 110, 0.12); color: #0f766e;
+            border: 1px solid rgba(15, 118, 110, 0.28);
+        }
+        [data-theme="dark"] .m-tag.free {
+            background: rgba(45, 212, 191, 0.14); color: #5eead4;
+            border-color: rgba(45, 212, 191, 0.32);
+        }
 
         /* --- コンテキストツールバー（開催回・担当レジ・同期） --- */
         .merch-topbar {
@@ -319,6 +327,69 @@
         }
         .cart-row:last-child { border-bottom: none; }
         .cart-row.invalid { background: var(--m-err-soft); padding: 7px 8px; border-radius: 6px; }
+        .cart-row.is-free {
+            background: rgba(15, 118, 110, 0.05);
+            padding: 7px 6px; border-radius: 6px;
+        }
+        [data-theme="dark"] .cart-row.is-free { background: rgba(45, 212, 191, 0.06); }
+        .cart-row-right {
+            display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+        }
+        .cart-free-btn {
+            height: 26px; padding: 0 8px; border-radius: 6px;
+            border: 1px solid var(--m-border-strong); background: var(--m-surface);
+            color: var(--m-ink-2); font-family: var(--font-sans);
+            font-size: 0.72rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+            transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+        }
+        .cart-free-btn:hover { border-color: #0f766e; color: #0f766e; }
+        .cart-free-btn.active {
+            background: #0f766e; color: #fff; border-color: #0f766e;
+        }
+        [data-theme="dark"] .cart-free-btn:hover { border-color: #5eead4; color: #5eead4; }
+        [data-theme="dark"] .cart-free-btn.active {
+            background: #14b8a6; color: #042f2e; border-color: #14b8a6;
+        }
+        .cart-price-stack {
+            display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.15;
+            min-width: 44px;
+        }
+        .cart-price-orig {
+            font-size: 0.68rem; color: var(--m-ink-3); text-decoration: line-through;
+        }
+        .cart-price-free {
+            font-size: 0.86rem; font-weight: 800; color: #0f766e;
+        }
+        [data-theme="dark"] .cart-price-free { color: #5eead4; }
+        .cart-free-reason-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+            padding: 8px 10px; border-radius: 8px;
+            background: rgba(15, 118, 110, 0.06); border: 1px solid rgba(15, 118, 110, 0.24);
+        }
+        [data-theme="dark"] .cart-free-reason-bar {
+            background: rgba(45, 212, 191, 0.07); border-color: rgba(45, 212, 191, 0.28);
+        }
+        .cart-free-reason-label {
+            font-size: 0.74rem; font-weight: 700; color: #0f766e; white-space: nowrap;
+        }
+        [data-theme="dark"] .cart-free-reason-label { color: #5eead4; }
+        .cart-free-reason-chips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .free-reason-chip {
+            height: 26px; padding: 0 8px; border-radius: 999px;
+            border: 1px solid var(--m-border); background: var(--m-surface);
+            color: var(--m-ink-2); font-family: var(--font-sans);
+            font-size: 0.72rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+        }
+        .free-reason-chip.active {
+            background: #0f766e; color: #fff; border-color: #0f766e;
+        }
+        [data-theme="dark"] .free-reason-chip.active {
+            background: #14b8a6; color: #042f2e; border-color: #14b8a6;
+        }
+        .cart-free-reason-bar input[type="text"] {
+            flex: 1 1 150px; min-width: 0; height: 28px; padding: 0 8px; font-size: 0.78rem;
+            background: var(--m-surface);
+        }
         .subtotal-pay-row {
             display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
             gap: 10px 12px;
@@ -629,6 +700,7 @@
         }
         .kpi-card .k { font-size: 0.74rem; color: var(--m-ink-3); font-weight: 600; }
         .kpi-card .v { font-size: 1.55rem; font-weight: 800; margin-top: 4px; color: var(--m-ink); letter-spacing: -0.02em; }
+        .kpi-card .sub { font-size: 0.72rem; color: var(--m-ink-2); margin-top: 4px; line-height: 1.35; }
         .kpi-card.primary .v { color: var(--m-ok); }
         .bar-track { width: 100%; height: 6px; background: var(--m-muted-bg); border-radius: 99px; overflow: hidden; margin-top: 5px; }
         .bar-fill { height: 100%; border-radius: 99px; }
@@ -1072,6 +1144,11 @@
             .checkin-modal-footer { flex-direction: column-reverse; align-items: stretch; }
             .checkin-modal-footer .btn { width: 100%; justify-content: center; }
             .subtotal-bar { padding: 13px 14px; gap: 10px; }
+            .cart-row { gap: 6px; }
+            .cart-row-right { gap: 4px; }
+            .cart-free-btn { height: 28px; padding: 0 7px; font-size: 0.7rem; }
+            .cart-free-reason-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 9px 10px; }
+            .cart-free-reason-bar input[type="text"] { flex: none; width: 100%; height: 34px; }
             .subtotal-amount { font-size: 1.55rem; }
             .subtotal-pay-row { flex-direction: column; align-items: stretch; gap: 8px; }
             .subtotal-calc { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
@@ -1174,6 +1251,7 @@
             }
             .sales-filter-bar select { width: 100%; min-width: 0; }
             #salesFilterSession { grid-column: 1 / -1; }
+            #salesFilterKind { grid-column: 1 / -1; }
             .sales-filter-actions {
                 grid-column: 1 / -1; margin-left: 0; justify-content: space-between;
                 padding-top: 4px;
@@ -1346,12 +1424,23 @@
                                 <span class="subtotal-count tnum" id="subtotalCount">0点</span>
                             </div>
                         </div>
-                        <div class="flex items-center gap-xs">
+                        <div class="flex items-center gap-xs flex-wrap">
+                            <button type="button" class="btn btn-secondary btn-sm" id="toggleAllFreeBtn" style="display:none" onclick="MerchApp.toggleAllCartFree()">すべて無料</button>
                             <button class="btn btn-ghost btn-sm" id="clearCartBtn" onclick="MerchApp.resetSubtotal()" disabled>カートをクリア</button>
                         </div>
                     </div>
 
                     <div class="cart-list" id="cartItemsList" style="display:none"></div>
+                    <div class="cart-free-reason-bar" id="cartFreeReasonBar" style="display:none">
+                        <span class="cart-free-reason-label">無料理由（任意）</span>
+                        <div class="cart-free-reason-chips" id="cartFreeReasonChips">
+                            <button type="button" class="free-reason-chip active" data-reason="特典" onclick="MerchApp.setCartFreeReasonPreset('特典')">特典</button>
+                            <button type="button" class="free-reason-chip" data-reason="キャンペーン" onclick="MerchApp.setCartFreeReasonPreset('キャンペーン')">キャンペーン</button>
+                            <button type="button" class="free-reason-chip" data-reason="関係者" onclick="MerchApp.setCartFreeReasonPreset('関係者')">関係者</button>
+                            <button type="button" class="free-reason-chip" data-reason="その他" onclick="MerchApp.setCartFreeReasonPreset('その他')">その他</button>
+                        </div>
+                        <input type="text" class="form-input" id="cartFreeReasonInput" placeholder="メモ（例：サイン全員特典）" oninput="MerchApp.onCartFreeReasonInput(this.value)">
+                    </div>
 
                     <div class="subtotal-pay-row">
                         <div class="subtotal-calc">
@@ -1472,6 +1561,11 @@
                         <select class="form-select" id="salesFilterSession" onchange="MerchApp.renderSalesTab()"></select>
                         <select class="form-select" id="salesFilterStaff" onchange="MerchApp.renderSalesTab()"></select>
                         <select class="form-select" id="salesFilterProduct" onchange="MerchApp.renderSalesTab()"></select>
+                        <select class="form-select" id="salesFilterKind" onchange="MerchApp.renderSalesTab()" aria-label="区分フィルタ">
+                            <option value="all">すべて（有料＋無料）</option>
+                            <option value="paid">有料販売のみ</option>
+                            <option value="free">無料配布のみ</option>
+                        </select>
                         <div class="sales-filter-actions">
                             <label class="form-check">
                                 <input type="checkbox" id="salesShowCancelled" onchange="MerchApp.renderSalesTab()"> 取消済を含む

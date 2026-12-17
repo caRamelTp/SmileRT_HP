@@ -927,6 +927,11 @@
       if (filter.productId && filter.productId !== 'all') {
         list = list.filter(s => s.productId === filter.productId);
       }
+      if (filter.saleKind === 'free') {
+        list = list.filter(s => Boolean(s.isFree));
+      } else if (filter.saleKind === 'paid') {
+        list = list.filter(s => !s.isFree);
+      }
       return list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     }
 
@@ -2301,12 +2306,13 @@
       };
     }
 
-    async checkoutCart({ items, receivedCash, sessionId, staffName, deviceId = '' }) {
+    async checkoutCart({ items, receivedCash, sessionId, staffName, deviceId = '', freeReason = '' }) {
       if (!Array.isArray(items) || items.length === 0) {
         return { ok: false, reason: 'empty_cart', message: 'お会計する商品がカートに入っていません' };
       }
 
       let totalAmount = 0;
+      let freeCount = 0;
       const normalizedItems = [];
       for (const it of items) {
         const prod = this._state.products[it.productId];
@@ -2317,9 +2323,13 @@
         if (prod.archived) {
           return { ok: false, reason: 'archived', failedItem: it, message: `「${prod.name}」はアーカイブ中のため購入できません` };
         }
-        const latestPrice = this.getVariantPrice(prod, variant);
-        totalAmount += latestPrice;
-        normalizedItems.push({ ...it, price: latestPrice, product: prod, variant });
+        const originalPrice = this.getVariantPrice(prod, variant);
+        const isFree = Boolean(it.isFree);
+        const finalPrice = isFree ? 0 : originalPrice;
+        const reasonText = isFree ? String(it.freeReason || freeReason || '特典').trim() : '';
+        if (isFree) freeCount++;
+        totalAmount += finalPrice;
+        normalizedItems.push({ ...it, price: finalPrice, originalPrice, isFree, freeReason: reasonText, product: prod, variant });
       }
 
       const cashProvided = receivedCash !== '' && receivedCash !== null && receivedCash !== undefined;
@@ -2517,6 +2527,9 @@
           variantColor: it.variant.color || '#7cb9cc',
           isSecret: Boolean(it.variant.isSecret),
           price: it.price,
+          originalPrice: it.originalPrice,
+          isFree: Boolean(it.isFree),
+          freeReason: it.freeReason || '',
           receiptTotal: totalAmount,
           receivedCash: finalCash,
           changeAmount,
@@ -2555,6 +2568,7 @@
         receiptId,
         sales: builtSales,
         count: builtSales.length,
+        freeCount,
         totalAmount,
         receivedCash: finalCash,
         changeAmount
@@ -2908,15 +2922,18 @@
     // --- Backup / Export ---
     exportSalesCsv(filter = {}) {
       const sales = this.getSales({ ...filter, includeCancelled: false });
-      const headers = ['販売日時', '開催回', '商品名', '種類・サイズ', '販売方法', 'QRコード', '金額(円)', '担当レジ'];
+      const headers = ['販売日時', '開催回', '商品名', '種類・サイズ', '区分', '販売方法', 'QRコード', '金額(円)', '定価(円)', '無料メモ', '担当レジ'];
       const rows = sales.map(s => [
         formatDateTime(s.timestamp),
         this.getSessionName(s.sessionId, s.sessionName),
         s.productName,
         s.variantName,
+        s.isFree ? '無料配布' : '通常販売',
         s.method === 'qr' ? 'QRスキャン' : (s.method === 'tap' ? 'タップ販売' : '手動記録'),
         s.qrCode || '',
         s.price,
+        s.originalPrice != null ? s.originalPrice : s.price,
+        s.freeReason || '',
         s.staffName
       ]);
       downloadCsv(`smilert_merch_sales_${todayStr()}.csv`, headers, rows);
