@@ -65,6 +65,12 @@
   let lastPrintPdfBlob = null;
   const secretTargetPctByProd = {}; // 商品ごとのシークレット目標排出率(%)
   const bulkScopeByProd = {}; // 商品ごとの一括投入対象('normal' | 'all' | 'secret')
+  let qrBatchFilterMode = 'all'; // 'all' | 'selected'
+  let openBatchDetailId = null;
+  let batchDetailVarFilter = 'all';
+  let batchDetailStatusFilter = 'all';
+  let batchDetailCodeLimit = 100;
+  let batchDetailCodesOpen = false;
 
   function getEstimatedPxPerMm() {
     try {
@@ -204,6 +210,10 @@
   function closeModal(id) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('active');
+    if (id === 'qrBatchDetailModal') {
+      openBatchDetailId = null;
+      batchDetailCodesOpen = false;
+    }
   }
 
   // --- Session Options Helper（管理イベント＋物販独自開催回） ---
@@ -2640,7 +2650,15 @@
   function reprintBatch(batchId) {
     const batch = store.getState().qrBatches[batchId];
     if (!batch) return;
-    const prod = store.getState().products[batch.productId];
+    let prod = store.getState().products[batch.productId];
+    if (!prod && batch.variantMeta) {
+      prod = {
+        id: batch.productId,
+        name: batch.productName || '削除済み商品',
+        type: batch.productType || (batch.kind === 'fixed' ? 'normal' : 'random'),
+        variants: batch.variantMeta
+      };
+    }
     const pages = renderPrintSheets(batch.codes || [], prod, false);
     openPrintPreviewModal({
       title: '再印刷シート確認',
@@ -2664,32 +2682,311 @@
     await store.voidBatch(batchId);
     showToast('未販売QRを無効化しました', 'info');
     renderQrBatchesList();
+    if (openBatchDetailId === batchId) renderBatchDetailModal(true);
+  }
+
+  function onQrBatchFilterChange(mode) {
+    qrBatchFilterMode = mode === 'selected' ? 'selected' : 'all';
+    renderQrBatchesList();
+  }
+
+  function openBatchDetail(batchId) {
+    const detail = store.getBatchDetail(batchId);
+    if (!detail) {
+      showToast('バッチ情報が見つかりませんでした', 'error');
+      return;
+    }
+    openBatchDetailId = batchId;
+    batchDetailVarFilter = 'all';
+    batchDetailStatusFilter = 'all';
+    batchDetailCodeLimit = 100;
+    batchDetailCodesOpen = false;
+    renderBatchDetailModal(false);
+    openModal('qrBatchDetailModal');
+  }
+
+  function toggleBatchCodesSection(isOpen) {
+    batchDetailCodesOpen = Boolean(isOpen);
+    if (batchDetailCodesOpen) renderBatchDetailCodes();
+  }
+
+  function onBatchDetailFilterChange() {
+    const vf = document.getElementById('batchDetailVarFilter');
+    const sf = document.getElementById('batchDetailStatusFilter');
+    batchDetailVarFilter = vf ? vf.value : 'all';
+    batchDetailStatusFilter = sf ? sf.value : 'all';
+    batchDetailCodeLimit = 100;
+    renderBatchDetailCodes();
+  }
+
+  function loadMoreBatchCodes() {
+    batchDetailCodeLimit += 100;
+    renderBatchDetailCodes();
+  }
+
+  function renderBatchDetailCodes() {
+    const wrap = document.getElementById('batchDetailCodesWrap');
+    if (!wrap || !openBatchDetailId) return;
+    const d = store.getBatchDetail(openBatchDetailId);
+    if (!d) return;
+
+    const targetItems = batchDetailVarFilter === 'all'
+      ? d.items
+      : d.items.filter(it => it.variantId === batchDetailVarFilter);
+
+    if (d.kind === 'fixed') {
+      if (targetItems.length === 0) {
+        wrap.innerHTML = `<div class="text-small">該当するデータはありません</div>`;
+        return;
+      }
+      wrap.innerHTML = `<div class="table-scroll"><table class="data-table">
+        <thead><tr><th>種類・サイズ</th><th>固定QRコード</th><th style="text-align:right">印刷枚数</th></tr></thead>
+        <tbody>${targetItems.map(it => `<tr>
+          <td><span class="color-dot" style="background:${escHtml(it.color)}"></span> ${escHtml(it.variantName)}</td>
+          <td class="tnum" style="font-family:monospace;font-weight:700">${escHtml(it.fixedCode || '-')}</td>
+          <td class="tnum" style="text-align:right;font-weight:700">${it.count}枚</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+      return;
+    }
+
+    const rows = [];
+    targetItems.forEach(it => {
+      it.codes.forEach(c => {
+        if (batchDetailStatusFilter !== 'all' && c.status !== batchDetailStatusFilter) return;
+        rows.push({ ...c, variantName: it.variantName, color: it.color, isSecret: it.isSecret });
+      });
+    });
+
+    if (rows.length === 0) {
+      wrap.innerHTML = `<div class="text-small">条件に一致するQRコードはありません</div>`;
+      return;
+    }
+
+    const visible = rows.slice(0, batchDetailCodeLimit);
+    const statusLabel = (r) => {
+      if (r.status === 'sold') {
+        const who = r.soldBy ? `${r.soldBy}` : '';
+        const when = r.soldAt ? ` ${formatTimeShort(r.soldAt)}` : '';
+        return `<span class="m-tag ok">販売済</span>${who || when ? ` <span class="text-small tnum">${escHtml((who + when).trim())}</span>` : ''}`;
+      }
+      if (r.status === 'held') {
+        return `<span class="m-tag accent">会計中</span> <span class="text-small">${escHtml(r.heldByStaff || '')}</span>`;
+      }
+      if (r.status === 'void') return `<span class="m-tag err">無効</span>`;
+      return `<span class="m-tag">未販売</span>`;
+    };
+
+    const moreBtn = rows.length > visible.length
+      ? `<div class="mt-sm" style="text-align:center"><button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.loadMoreBatchCodes()">さらに表示（残り ${rows.length - visible.length}件）</button></div>`
+      : '';
+
+    wrap.innerHTML = `<div class="text-small tnum mb-xs">${rows.length}件中 ${visible.length}件を表示</div>
+      <div class="table-scroll"><table class="data-table">
+        <thead><tr><th>QRコード</th><th>種類</th><th style="text-align:right">連番</th><th>状態</th></tr></thead>
+        <tbody>${visible.map(r => `<tr>
+          <td class="tnum" style="font-family:monospace;font-weight:700">${escHtml(r.code)}</td>
+          <td><span class="color-dot" style="background:${escHtml(r.color)}"></span> ${escHtml(r.variantName)}${r.isSecret ? ` <span class="m-tag secret" style="height:18px;padding:0 5px;font-size:0.65rem">シークレット</span>` : ''}</td>
+          <td class="tnum" style="text-align:right">#${r.seq}</td>
+          <td>${statusLabel(r)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>${moreBtn}`;
+  }
+
+  function renderBatchDetailModal(preserveOpenState = false) {
+    if (!openBatchDetailId) return;
+    const d = store.getBatchDetail(openBatchDetailId);
+    const body = document.getElementById('batchDetailBody');
+    const footer = document.getElementById('batchDetailFooter');
+    const titleEl = document.getElementById('batchDetailTitle');
+    if (!body || !footer) return;
+
+    if (!d) {
+      closeModal('qrBatchDetailModal');
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = `QRバッチ発行詳細（${d.totalCount}枚）`;
+
+    const st = d.statusSummary;
+    const maxItemCount = d.items.reduce((m, it) => Math.max(m, it.count), 1);
+
+    const summaryStripHtml = d.kind === 'unique'
+      ? `<div class="stock-summary-strip batch-detail-strip tnum">
+          <div class="mini-stat"><div class="lbl">発行合計</div><div class="val">${d.totalCount}</div></div>
+          <div class="mini-stat"><div class="lbl">未販売</div><div class="val accent">${st.available}${st.held > 0 ? `<span style="font-size:0.68rem;font-weight:600;display:block;color:var(--m-ink-3)">会計中 ${st.held}</span>` : ''}</div></div>
+          <div class="mini-stat"><div class="lbl">販売済</div><div class="val ok">${st.sold}</div></div>
+          <div class="mini-stat"><div class="lbl">無効</div><div class="val" style="color:${st.voidCount > 0 ? 'var(--m-err)' : 'var(--m-ink-3)'}">${st.voidCount}</div></div>
+        </div>`
+      : `<div class="stock-summary-strip batch-detail-strip strip-3 tnum">
+          <div class="mini-stat"><div class="lbl">印刷枚数</div><div class="val">${d.totalCount}</div></div>
+          <div class="mini-stat"><div class="lbl">種類数</div><div class="val accent">${d.variantCount}</div></div>
+          <div class="mini-stat"><div class="lbl">固定QR数</div><div class="val ok">${st.uniqueFixedCodes}</div></div>
+        </div>`;
+
+    const secretPanelHtml = d.hasSecret
+      ? `<div class="drop-rate-panel tnum">
+          <div class="drop-rate-head">
+            <span class="drop-rate-main">バッチ内シークレット比率 <strong>${formatPercent(d.secretPct)}</strong> <span style="font-weight:600;color:var(--m-ink-2)">(${d.secretCount}/${d.totalCount}枚${d.secretCount > 0 ? ` · ${formatOdds(d.totalCount / d.secretCount)}` : ''})</span></span>
+            <span class="drop-rate-sub">シークレット ${d.secretTypes}種 ／ 通常 ${d.variantCount - d.secretTypes}種 (${d.totalCount - d.secretCount}枚)</span>
+          </div>
+          <div class="drop-rate-bar">
+            <div class="drop-rate-bar-normal" style="width:${(100 - d.secretPct).toFixed(2)}%"></div>
+            <div class="drop-rate-bar-secret" style="width:${d.secretPct.toFixed(2)}%"></div>
+          </div>
+        </div>`
+      : '';
+
+    const itemsHtml = d.items.length === 0
+      ? `<div class="text-small mb-md">種類別の内訳データがありません</div>`
+      : `<div class="batch-item-list">${d.items.map(it => {
+          const barW = Math.max(4, Math.round((it.count / maxItemCount) * 100));
+          const subParts = d.kind === 'unique'
+            ? [
+                `<span>未販売 <strong>${it.available}</strong></span>`,
+                it.held > 0 ? `<span style="color:var(--m-accent)">会計中 <strong>${it.held}</strong></span>` : '',
+                `<span style="color:var(--m-ok)">販売済 <strong>${it.sold}</strong></span>`,
+                it.voidCount > 0 ? `<span style="color:var(--m-err)">無効 <strong>${it.voidCount}</strong></span>` : ''
+              ].filter(Boolean).join('')
+            : `<span>固定QRコード: <strong style="font-family:monospace">${escHtml(it.fixedCode || '-')}</strong></span>`;
+
+          return `<div class="batch-item-row ${it.isSecret ? 'is-secret' : ''}">
+            <div class="batch-item-top">
+              <div class="batch-item-name">
+                <span class="color-dot" style="background:${escHtml(it.color)}"></span>
+                <span class="truncate">${escHtml(it.variantName)}</span>
+                ${it.isSecret ? `<span class="m-tag secret" style="height:18px;padding:0 6px;font-size:0.66rem;flex-shrink:0">シークレット</span>` : ''}
+                ${it.deleted ? `<span class="m-tag" style="height:18px;padding:0 6px;font-size:0.66rem;flex-shrink:0">削除済</span>` : ''}
+              </div>
+              <div class="batch-item-qty tnum">${it.count}枚<small>${formatPercent(it.pct)}</small></div>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${barW}%;background:${escHtml(it.color)}"></div></div>
+            <div class="batch-item-sub tnum">${subParts}</div>
+          </div>`;
+        }).join('')}</div>`;
+
+    const varFilterOptions = `<option value="all">すべての種類（${d.variantCount}種）</option>` +
+      d.items.map(it => `<option value="${escHtml(it.variantId)}" ${it.variantId === batchDetailVarFilter ? 'selected' : ''}>${escHtml(it.variantName)}（${it.count}枚）</option>`).join('');
+
+    const statusFilterHtml = d.kind === 'unique'
+      ? `<select class="form-select" id="batchDetailStatusFilter" onchange="MerchApp.onBatchDetailFilterChange()">
+          <option value="all" ${batchDetailStatusFilter === 'all' ? 'selected' : ''}>すべての状態</option>
+          <option value="available" ${batchDetailStatusFilter === 'available' ? 'selected' : ''}>未販売のみ（${st.available}）</option>
+          <option value="sold" ${batchDetailStatusFilter === 'sold' ? 'selected' : ''}>販売済のみ（${st.sold}）</option>
+          ${st.held > 0 ? `<option value="held" ${batchDetailStatusFilter === 'held' ? 'selected' : ''}>会計中のみ（${st.held}）</option>` : ''}
+          ${st.voidCount > 0 ? `<option value="void" ${batchDetailStatusFilter === 'void' ? 'selected' : ''}>無効のみ（${st.voidCount}）</option>` : ''}
+        </select>`
+      : '';
+
+    const shouldBeOpen = preserveOpenState && batchDetailCodesOpen;
+
+    body.innerHTML = `
+      <div class="batch-detail-head">
+        <div class="batch-detail-title-row">
+          <span>${escHtml(d.productName)}</span>
+          <span class="m-tag ${d.productType === 'random' ? 'accent' : 'ok'}">${d.productType === 'random' ? 'ランダム' : '通常'}</span>
+          <span class="m-tag">${d.kind === 'unique' ? '個別QR' : '固定QR'}</span>
+          ${d.voided ? `<span class="m-tag err">無効化済</span>` : ''}
+          ${d.productDeleted ? `<span class="m-tag warn">商品削除済</span>` : (d.productArchived ? `<span class="m-tag">アーカイブ中</span>` : '')}
+        </div>
+        <div class="batch-detail-meta tnum">
+          <span>発行日時: ${formatDateTime(d.createdAt)}</span>
+          <span>合計: <strong>${d.totalCount}枚</strong>（${d.variantCount}種）</span>
+          ${d.note ? `<span>メモ: ${escHtml(d.note)}</span>` : ''}
+        </div>
+      </div>
+
+      ${summaryStripHtml}
+      ${secretPanelHtml}
+
+      <div class="m-section-head" style="margin-bottom:8px">
+        <span class="m-section-title" style="font-size:0.88rem">種類・サイズ別の発行内訳</span>
+        <span class="m-section-sub tnum">${d.variantCount}種 · 計${d.totalCount}枚</span>
+      </div>
+      ${itemsHtml}
+
+      <details class="batch-codes-details" id="batchCodesDetails" ${shouldBeOpen ? 'open' : ''} ontoggle="MerchApp.toggleBatchCodesSection(this.open)">
+        <summary>発行したQRコード一覧を表示（${d.kind === 'unique' ? `全${d.totalCount}枚` : `${d.variantCount}種`}）</summary>
+        <div class="batch-codes-body">
+          <div class="batch-codes-filter">
+            <select class="form-select" id="batchDetailVarFilter" onchange="MerchApp.onBatchDetailFilterChange()">${varFilterOptions}</select>
+            ${statusFilterHtml}
+          </div>
+          <div id="batchDetailCodesWrap"></div>
+        </div>
+      </details>
+    `;
+
+    const voidBtnHtml = (!d.voided && d.kind === 'unique')
+      ? `<button type="button" class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.voidBatch('${escHtml(d.id)}')">未販売QRを無効化</button>`
+      : `<span></span>`;
+
+    footer.innerHTML = `
+      ${voidBtnHtml}
+      <div class="batch-detail-footer-right">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="MerchApp.closeModal('qrBatchDetailModal')">閉じる</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.exportBatchTepra('${escHtml(d.id)}')">テプラCSV</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="MerchApp.closeModal('qrBatchDetailModal'); MerchApp.reprintBatch('${escHtml(d.id)}')">再印刷</button>
+      </div>
+    `;
+
+    if (shouldBeOpen) {
+      renderBatchDetailCodes();
+    }
   }
 
   function renderQrBatchesList() {
     const wrap = document.getElementById('qrBatchesContainer');
     if (!wrap) return;
     const prodSel = document.getElementById('qrProductSelect');
-    const batches = store.getBatches(prodSel ? prodSel.value : '');
+    const filterSel = document.getElementById('qrBatchFilterMode');
+    if (filterSel) filterSel.value = qrBatchFilterMode;
+
+    const filterProdId = qrBatchFilterMode === 'selected' ? (prodSel ? prodSel.value : '') : 'all';
+    const batches = store.getBatches(filterProdId);
     if (batches.length === 0) {
-      wrap.innerHTML = `<div class="text-small">発行済みバッチはまだありません</div>`;
+      wrap.innerHTML = `<div class="text-small">${qrBatchFilterMode === 'selected' ? 'この商品の発行済みバッチはまだありません' : '発行済みバッチはまだありません'}</div>`;
       return;
     }
-    wrap.innerHTML = `<table class="data-table m-card-table">
-      <thead><tr><th>発行日時</th><th>種別</th><th>枚数</th><th>メモ</th><th>操作</th></tr></thead>
-      <tbody>${batches.map(b => `
-        <tr style="${b.voided ? 'opacity:0.5' : ''}">
-          <td class="tnum mc-meta">${formatDateTime(b.createdAt)}</td>
-          <td class="mc-title">${b.kind === 'unique' ? '個別QR' : '固定QR'} ${b.voided ? '<span class="m-tag err">無効</span>' : ''}</td>
-          <td class="tnum mc-price" style="font-weight:700">${b.totalCount}枚</td>
-          <td class="col-wrap mc-meta">${escHtml(b.note || '-')}</td>
-          <td class="mc-actions">
-            <button class="btn btn-secondary btn-sm" onclick="MerchApp.reprintBatch('${escHtml(b.id)}')">再印刷</button>
-            <button class="btn btn-ghost btn-sm" onclick="MerchApp.exportBatchTepra('${escHtml(b.id)}')">CSV</button>
-            ${!b.voided && b.kind === 'unique' ? `<button class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.voidBatch('${escHtml(b.id)}')">無効化</button>` : ''}
+    wrap.innerHTML = `<table class="data-table m-card-table batch-history-table">
+      <thead><tr><th>発行日時</th><th>商品・発行内容</th><th style="text-align:right">枚数</th><th>メモ</th><th>操作</th></tr></thead>
+      <tbody>${batches.map(b => {
+        const d = store.getBatchDetail(b.id);
+        if (!d) return '';
+        const st = d.statusSummary;
+        let statusLine = '';
+        if (d.kind === 'unique') {
+          const parts = [`未販売 ${st.available}`];
+          if (st.held > 0) parts.push(`会計中 ${st.held}`);
+          parts.push(`販売済 ${st.sold}`);
+          if (st.voidCount > 0) parts.push(`無効 ${st.voidCount}`);
+          statusLine = parts.join(' · ');
+        } else {
+          statusLine = `固定QR ${st.uniqueFixedCodes}種`;
+        }
+        return `
+        <tr style="${d.voided ? 'opacity:0.58' : ''}">
+          <td class="tnum mc-meta">${formatDateTime(d.createdAt)}</td>
+          <td class="mc-title batch-col-content">
+            <div class="flex items-center gap-xs flex-wrap">
+              <button type="button" class="batch-prod-btn" onclick="MerchApp.openBatchDetail('${escHtml(d.id)}')">${escHtml(d.productName)}</button>
+              <span class="m-tag ${d.kind === 'unique' ? 'accent' : 'ok'}" style="height:19px;padding:0 6px;font-size:0.67rem">${d.kind === 'unique' ? '個別QR' : '固定QR'}</span>
+              ${d.hasSecret ? `<span class="m-tag secret" style="height:19px;padding:0 6px;font-size:0.67rem">シークレット含</span>` : ''}
+              ${d.voided ? '<span class="m-tag err" style="height:19px;padding:0 6px;font-size:0.67rem">無効</span>' : ''}
+            </div>
+            <div class="batch-summary-line tnum">${escHtml(d.compactSummaryText)}</div>
+            <div class="batch-status-line tnum">${escHtml(statusLine)}</div>
           </td>
-        </tr>
-      `).join('')}</tbody>
+          <td class="tnum mc-price" style="text-align:right;font-weight:700">${d.totalCount}枚<span class="text-small" style="display:block;font-weight:500;font-size:0.72rem">${d.variantCount}種</span></td>
+          <td class="col-wrap mc-meta">${escHtml(d.note || '-')}</td>
+          <td class="mc-actions">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.openBatchDetail('${escHtml(d.id)}')">詳細</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="MerchApp.reprintBatch('${escHtml(d.id)}')">再印刷</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="MerchApp.exportBatchTepra('${escHtml(d.id)}')">CSV</button>
+            ${!d.voided && d.kind === 'unique' ? `<button type="button" class="btn btn-ghost btn-sm" style="color:var(--m-err)" onclick="MerchApp.voidBatch('${escHtml(d.id)}')">無効化</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
     </table>`;
   }
 
@@ -2846,6 +3143,8 @@
     renderPosTab();
     const manualModal = document.getElementById('manualSaleModal');
     if (manualModal && manualModal.classList.contains('active')) renderManualSaleVariants();
+    const batchModal = document.getElementById('qrBatchDetailModal');
+    if (batchModal && batchModal.classList.contains('active') && openBatchDetailId) renderBatchDetailModal(true);
     if (currentTab === 'stock') renderStockTab();
     if (currentTab === 'sales') renderSalesTab();
     if (currentTab === 'setup') renderSetupTab(false);
@@ -2955,6 +3254,11 @@
     reprintBatch,
     exportBatchTepra,
     voidBatch,
+    onQrBatchFilterChange,
+    openBatchDetail,
+    toggleBatchCodesSection,
+    onBatchDetailFilterChange,
+    loadMoreBatchCodes,
     openSessionModal,
     createNewSession,
     deleteSession,

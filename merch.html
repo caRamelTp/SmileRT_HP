@@ -796,6 +796,91 @@
         .fine-save-controls input { flex: 1; min-width: 0; max-width: 220px; height: 32px; padding: 0 10px; font-size: 0.82rem; }
         .qr-action-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
         .qr-count-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px; }
+        .batch-filter-bar { display: flex; align-items: center; gap: 6px; }
+        .batch-filter-select { height: 30px; padding: 0 26px 0 9px; font-size: 0.78rem; width: auto; min-width: 0; }
+        .batch-prod-btn {
+            background: none; border: none; padding: 0; margin: 0;
+            font-family: var(--font-sans); font-size: 0.86rem; font-weight: 700;
+            color: var(--m-ink); cursor: pointer; text-align: left;
+            text-decoration: none;
+        }
+        .batch-prod-btn:hover { text-decoration: underline; }
+        .batch-summary-line {
+            font-size: 0.76rem; color: var(--m-ink-2); margin-top: 3px; line-height: 1.4;
+            word-break: break-word;
+        }
+        .batch-status-line {
+            font-size: 0.72rem; color: var(--m-ink-3); margin-top: 2px; line-height: 1.35;
+        }
+        .batch-history-table td.batch-col-content { min-width: 210px; max-width: 380px; white-space: normal; }
+        .batch-detail-head {
+            padding: 12px 14px; border-radius: 9px;
+            background: var(--m-subtle); border: 1px solid var(--m-border);
+            margin-bottom: 12px;
+        }
+        .batch-detail-title-row {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+            font-size: 0.96rem; font-weight: 800; color: var(--m-ink);
+        }
+        .batch-detail-meta {
+            display: flex; flex-wrap: wrap; gap: 4px 12px;
+            font-size: 0.76rem; color: var(--m-ink-2); margin-top: 6px;
+        }
+        .batch-detail-strip.strip-3 { grid-template-columns: repeat(3, 1fr); }
+        .batch-item-list {
+            display: flex; flex-direction: column; gap: 8px;
+            margin-bottom: 14px;
+        }
+        .batch-item-row {
+            padding: 10px 12px; border-radius: 9px;
+            border: 1px solid var(--m-border); background: var(--m-surface);
+        }
+        .batch-item-row.is-secret { border-left: 3px solid #b47a18; }
+        [data-theme="dark"] .batch-item-row.is-secret { border-left-color: #e0b05c; }
+        .batch-item-top {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .batch-item-name {
+            display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
+            font-size: 0.86rem; font-weight: 700; color: var(--m-ink);
+        }
+        .batch-item-qty {
+            font-size: 0.9rem; font-weight: 800; color: var(--m-ink);
+            white-space: nowrap; flex-shrink: 0;
+        }
+        .batch-item-qty small {
+            font-size: 0.72rem; font-weight: 600; color: var(--m-ink-3); margin-left: 4px;
+        }
+        .batch-item-sub {
+            display: flex; flex-wrap: wrap; gap: 4px 10px;
+            font-size: 0.73rem; color: var(--m-ink-2); margin-top: 5px;
+        }
+        .batch-codes-details {
+            border: 1px solid var(--m-border); border-radius: 9px;
+            background: var(--m-subtle); overflow: hidden;
+        }
+        .batch-codes-details summary {
+            cursor: pointer; padding: 10px 12px;
+            font-size: 0.82rem; font-weight: 700; color: var(--m-ink-2);
+            user-select: none;
+        }
+        .batch-codes-body {
+            padding: 10px 12px; border-top: 1px solid var(--m-border);
+            background: var(--m-surface);
+        }
+        .batch-codes-filter {
+            display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+        }
+        .batch-codes-filter select {
+            height: 32px; padding: 0 26px 0 8px; font-size: 0.78rem;
+            width: auto; min-width: 120px; flex: 1 1 130px;
+        }
+        .batch-detail-footer {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .batch-detail-footer-right {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto;
+        }
         .bulk-bar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .bulk-bar-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         #printArea { display: none; }
@@ -964,6 +1049,24 @@
             }
             .m-card-table td.mc-actions .btn { flex: 1; justify-content: center; }
             .m-card-table td.mc-actions-inline { order: 3; }
+            .batch-history-table td.batch-col-content { min-width: 0; max-width: none; }
+            .batch-history-table td.mc-price { text-align: right !important; }
+            .batch-history-table td.mc-actions {
+                display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+            }
+            .batch-history-table td.mc-actions .btn { width: 100%; }
+            .batch-filter-bar { width: 100%; }
+            .batch-filter-select { width: 100%; height: 34px; }
+            .batch-detail-strip.strip-3 { grid-template-columns: repeat(3, 1fr); }
+            .batch-detail-strip.strip-3 .mini-stat { border-bottom: none; border-right: 1px solid var(--m-border); }
+            .batch-detail-strip.strip-3 .mini-stat:last-child { border-right: none; }
+            .batch-codes-filter { flex-direction: column; }
+            .batch-codes-filter select { width: 100%; flex: none; }
+            .batch-detail-footer { flex-direction: column-reverse; align-items: stretch; }
+            .batch-detail-footer-right { margin-left: 0; width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+            .batch-detail-footer-right .btn { width: 100%; justify-content: center; }
+            .batch-detail-footer-right .btn:last-child { grid-column: 1 / -1; }
+            .batch-detail-footer > .btn { width: 100%; justify-content: center; }
 
             /* 売上集計フィルタ（2段整列・はみ出しゼロ） */
             .sales-filter-bar {
@@ -1419,7 +1522,12 @@
 
                         <div class="m-section-head">
                             <span class="m-section-title">発行済みQRバッチ履歴</span>
-                            <span class="m-section-sub">再印刷・テプラCSV・無効化</span>
+                            <div class="batch-filter-bar">
+                                <select class="form-select batch-filter-select" id="qrBatchFilterMode" onchange="MerchApp.onQrBatchFilterChange(this.value)" aria-label="バッチ履歴の表示対象">
+                                    <option value="all">すべての商品</option>
+                                    <option value="selected">選択中の商品のみ</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="table-scroll" id="qrBatchesContainer"></div>
                     </div>
@@ -1589,6 +1697,17 @@
                 <button type="button" class="btn btn-secondary" id="executePrintBtn" onclick="MerchApp.executeNativePrint()">ブラウザで直接印刷</button>
                 <button type="button" class="btn btn-primary" id="downloadPdfBtn" onclick="MerchApp.downloadPrintPdf()">PDFを保存 / 共有</button>
             </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="qrBatchDetailModal">
+        <div class="modal" style="max-width:640px">
+            <div class="modal-header">
+                <h3 id="batchDetailTitle">QRバッチ発行詳細</h3>
+                <button class="btn btn-ghost btn-icon" onclick="MerchApp.closeModal('qrBatchDetailModal')">✕</button>
+            </div>
+            <div class="modal-body" id="batchDetailBody"></div>
+            <div class="modal-footer batch-detail-footer" id="batchDetailFooter"></div>
         </div>
     </div>
 

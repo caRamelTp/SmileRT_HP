@@ -938,8 +938,193 @@
 
     getBatches(productId) {
       return Object.values(this._state.qrBatches || {})
-        .filter(b => !productId || b.productId === productId)
+        .filter(b => !productId || productId === 'all' || b.productId === productId)
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    // 発行済みQRバッチの詳細内訳（商品名・種類別枚数・現在の販売/仮確保/無効ステータス・コード一覧）を集計
+    getBatchDetail(batchId) {
+      const batch = this._state.qrBatches && this._state.qrBatches[batchId];
+      if (!batch) return null;
+      const prod = (this._state.products && this._state.products[batch.productId]) || null;
+      const qrMap = this._state.qrCodes || {};
+      const now = this.serverNow();
+      const rawCodes = Array.isArray(batch.codes) ? batch.codes : [];
+      const summary = (batch.summary && typeof batch.summary === 'object') ? batch.summary : {};
+      const variantMeta = (batch.variantMeta && typeof batch.variantMeta === 'object') ? batch.variantMeta : {};
+      const kind = batch.kind === 'fixed' ? 'fixed' : 'unique';
+      const productType = prod ? prod.type : (batch.productType || (kind === 'fixed' ? 'normal' : 'random'));
+
+      // 種類別マップを構築（現在の商品バリエーション順を優先し、削除済み・追加分も漏れなく拾う）
+      const byVar = new Map();
+      const ensureEntry = (vid) => {
+        if (!vid) return null;
+        if (byVar.has(vid)) return byVar.get(vid);
+        const liveVar = (prod && prod.variants && prod.variants[vid]) || null;
+        const snap = variantMeta[vid] || null;
+        const entry = {
+          variantId: vid,
+          variantName: (liveVar && liveVar.name) || (snap && snap.name) || vid,
+          color: (liveVar && liveVar.color) || (snap && snap.color) || '#7cb9cc',
+          isSecret: liveVar ? Boolean(liveVar.isSecret) : Boolean(snap && snap.isSecret),
+          deleted: !liveVar,
+          count: 0,
+          available: 0,
+          held: 0,
+          sold: 0,
+          voidCount: 0,
+          fixedCode: '',
+          codes: []
+        };
+        byVar.set(vid, entry);
+        return entry;
+      };
+
+      // 1) 現存バリエーションの並び順を先に反映（対象バッチに含まれるもののみ）
+      const includedIds = new Set();
+      Object.keys(summary).forEach(vid => {
+        if ((Number(summary[vid]) || 0) > 0) includedIds.add(vid);
+      });
+      rawCodes.forEach(item => {
+        if (item && item.variantId) includedIds.add(item.variantId);
+      });
+
+      if (prod) {
+        this.getVariants(prod).forEach(v => {
+          if (includedIds.has(v.id)) ensureEntry(v.id);
+        });
+      }
+      includedIds.forEach(vid => ensureEntry(vid));
+
+      // 2) batch.codes から枚数・リアルタイムステータス・コード詳細を集計
+      const statusSummary = { total: 0, available: 0, held: 0, sold: 0, voidCount: 0, uniqueFixedCodes: 0 };
+      const fixedCodeSet = new Set();
+
+      rawCodes.forEach(item => {
+        if (!item || !item.variantId) return;
+        const entry = ensureEntry(item.variantId);
+        if (!entry) return;
+        entry.count++;
+        statusSummary.total++;
+
+        const rec = item.code ? qrMap[item.code] : null;
+        let status = 'available';
+        let soldBy = '';
+        let soldAt = null;
+        let heldByStaff = '';
+
+        if (kind === 'fixed') {
+          if (!entry.fixedCode && item.code) entry.fixedCode = item.code;
+          if (item.code) fixedCodeSet.add(item.code);
+          status = (rec && rec.status === 'void') ? 'void' : 'available';
+        } else {
+          if (rec) {
+            if (rec.status === 'sold') {
+              status = 'sold';
+              soldBy = rec.soldBy || '';
+              soldAt = rec.soldAt || null;
+              entry.sold++;
+              statusSummary.sold++;
+            } else if (rec.status === 'void') {
+              status = 'void';
+              entry.voidCount++;
+              statusSummary.voidCount++;
+            } else {
+              const ah = this.getActiveQrHold(rec, now);
+              if (ah) {
+                status = 'held';
+                heldByStaff = ah.staffName || '他レジ';
+                entry.held++;
+                statusSummary.held++;
+              } else {
+                status = 'available';
+                entry.available++;
+                statusSummary.available++;
+              }
+            }
+          } else {
+            status = batch.voided ? 'void' : 'available';
+            if (status === 'void') {
+              entry.voidCount++;
+              statusSummary.voidCount++;
+            } else {
+              entry.available++;
+              statusSummary.available++;
+            }
+          }
+        }
+
+        entry.codes.push({
+          code: item.code || '',
+          seq: Number(item.seq) || 0,
+          status,
+          soldBy,
+          soldAt,
+          heldByStaff
+        });
+      });
+
+      // 3) もし batch.codes が空でも summary があれば復元（破損・旧データ耐性）
+      if (rawCodes.length === 0) {
+        Object.entries(summary).forEach(([vid, cntRaw]) => {
+          const cnt = Math.max(0, parseInt(cntRaw, 10) || 0);
+          if (cnt <= 0) return;
+          const entry = ensureEntry(vid);
+          if (!entry) return;
+          entry.count = cnt;
+          statusSummary.total += cnt;
+          if (kind === 'unique') {
+            if (batch.voided) {
+              entry.voidCount = cnt;
+              statusSummary.voidCount += cnt;
+            } else {
+              entry.available = cnt;
+              statusSummary.available += cnt;
+            }
+          }
+        });
+      }
+
+      statusSummary.uniqueFixedCodes = fixedCodeSet.size;
+      const items = Array.from(byVar.values()).filter(it => it.count > 0);
+      const totalCount = statusSummary.total || Number(batch.totalCount) || 0;
+      let secretCount = 0;
+      let secretTypes = 0;
+      items.forEach(it => {
+        it.pct = totalCount > 0 ? (it.count / totalCount) * 100 : 0;
+        if (it.isSecret) {
+          secretCount += it.count;
+          secretTypes++;
+        }
+      });
+
+      const previewMax = 3;
+      const previewParts = items.slice(0, previewMax).map(it => `${it.variantName} ×${it.count}`);
+      if (items.length > previewMax) {
+        previewParts.push(`ほか${items.length - previewMax}種`);
+      }
+
+      return {
+        id: batch.id,
+        productId: batch.productId,
+        productName: (prod && prod.name) || batch.productName || '不明な商品',
+        productDeleted: !prod,
+        productArchived: Boolean(prod && prod.archived),
+        productType,
+        kind,
+        note: batch.note || '',
+        voided: Boolean(batch.voided),
+        createdAt: batch.createdAt || 0,
+        totalCount,
+        variantCount: items.length,
+        hasSecret: secretTypes > 0,
+        secretTypes,
+        secretCount,
+        secretPct: totalCount > 0 ? (secretCount / totalCount) * 100 : 0,
+        items,
+        statusSummary,
+        compactSummaryText: previewParts.join('、') || '-'
+      };
     }
 
     getAllQrTemplates() {
@@ -1448,12 +1633,18 @@
 
       const variants = this.getVariants(prod);
       const summary = {};
+      const variantMeta = {};
       const prefix = kind === 'fixed' ? 'SF' : 'SR';
 
       for (const v of variants) {
         const cnt = Math.max(0, parseInt(countsByVariant[v.id], 10) || 0);
         if (cnt <= 0) continue;
         summary[v.id] = cnt;
+        variantMeta[v.id] = {
+          name: v.name,
+          color: v.color || '#7cb9cc',
+          isSecret: Boolean(v.isSecret)
+        };
 
         if (kind === 'fixed') {
           // 通常グッズ固定QR：すでに有効な固定QRがあれば再利用、なければ1つ新規発行
@@ -1513,10 +1704,12 @@
         id: batchId,
         productId,
         productName: prod.name,
+        productType: prod.type,
         kind,
         note: note || '',
         totalCount: codes.length,
         summary,
+        variantMeta,
         codes,
         voided: false,
         createdAt: Date.now()
@@ -2737,9 +2930,10 @@
       const headers = ['QRコード', '貼付用メモ(種類)', '連番', '商品名'];
       const rows = (batch.codes || []).map(item => {
         const v = prod && prod.variants && prod.variants[item.variantId];
+        const snap = batch.variantMeta && batch.variantMeta[item.variantId];
         return [
           item.code,
-          v ? v.name : item.variantId,
+          (v && v.name) || (snap && snap.name) || item.variantId,
           item.seq,
           prod ? prod.name : batch.productName
         ];
