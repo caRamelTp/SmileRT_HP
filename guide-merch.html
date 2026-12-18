@@ -2,12 +2,66 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>物販ガイド — SmileRT LIVE Manager</title>
   <meta name="description" content="SmileRT 物販・在庫管理ガイド — 商品登録・QRシール印刷・ランダム箱投入・レジ販売・売上照合まで徹底解説">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/guide.css">
+  <link rel="stylesheet" href="css/guide.css?v=20261218">
   <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+  <script src="js/mobile-lock.js" defer></script>
+  <style>
+    /* 外部CSSのキャッシュ遅延があっても認証ロックが確実に効くようインライン定義 */
+    .g-auth-hidden { display: none !important; }
+    .g-auth-overlay {
+      position: fixed; inset: 0; z-index: 9999;
+      background: var(--g-bg, #f8fafc);
+      display: flex; align-items: center; justify-content: center;
+      padding: 1.5rem;
+    }
+    .g-auth-overlay.hidden { display: none !important; }
+    .g-auth-box {
+      background: var(--g-surface, #ffffff);
+      border: 1px solid var(--g-border, rgba(15, 23, 42, 0.1));
+      border-radius: 18px;
+      padding: 2rem 1.75rem 1.75rem;
+      max-width: 370px; width: 100%;
+      text-align: center;
+      box-shadow: var(--g-shadow-md, 0 6px 24px rgba(15, 23, 42, 0.08));
+    }
+    .g-auth-kicker {
+      font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--g-accent-strong, #047857);
+      margin-bottom: 0.4rem;
+    }
+    .g-auth-box h2 { font-size: 1.25rem; font-weight: 800; color: var(--g-ink, #0f172a); margin-bottom: 0.4rem; }
+    .g-auth-desc { font-size: 0.84rem; color: var(--g-ink-3, #64748b); margin-bottom: 1.4rem; line-height: 1.55; }
+    .g-auth-input {
+      width: 100%; height: 46px; padding: 0 14px;
+      background: var(--g-subtle, #f1f5f9);
+      border: 1px solid var(--g-border-strong, rgba(15, 23, 42, 0.18));
+      border-radius: 10px; color: var(--g-ink, #0f172a);
+      font-family: var(--font-sans); font-size: 1.15rem;
+      text-align: center; letter-spacing: 0.32em; outline: none;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .g-auth-input:focus {
+      border-color: var(--g-accent, #059669);
+      box-shadow: 0 0 0 3px var(--g-accent-soft, rgba(5, 150, 105, 0.12));
+    }
+    .g-auth-input.error { border-color: var(--g-err, #b91c1c); animation: gAuthShake 0.35s ease; }
+    @keyframes gAuthShake { 0%,100%{transform:translateX(0)} 25%,75%{transform:translateX(-5px)} 50%{transform:translateX(5px)} }
+    .g-auth-error { color: var(--g-err, #b91c1c); font-size: 0.8rem; font-weight: 600; margin-top: 0.5rem; min-height: 1.2em; }
+    .g-auth-submit {
+      width: 100%; height: 44px; margin-top: 0.65rem; border: none; border-radius: 10px;
+      background: var(--g-accent, #059669); color: #fff;
+      font-family: var(--font-sans); font-size: 0.92rem; font-weight: 700;
+      cursor: pointer; transition: opacity 0.15s ease;
+    }
+    [data-theme="dark"] .g-auth-submit { color: #0b1116; }
+    .g-auth-submit:hover { opacity: 0.9; }
+    .g-auth-back { display: inline-block; margin-top: 1.1rem; font-size: 0.8rem; color: var(--g-ink-3, #64748b); text-decoration: none; }
+    .g-auth-back:hover { color: var(--g-accent-strong, #047857); text-decoration: underline; }
+  </style>
 </head>
 <body class="guide-body" data-guide="merch">
   <!-- パスコード認証オーバーレイ（管理画面・物販ページと共通） -->
