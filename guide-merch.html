@@ -73,7 +73,7 @@
       <input type="password" class="g-auth-input" id="authPass" placeholder="パスコード" autocomplete="off" inputmode="numeric">
       <div class="g-auth-error" id="authError" aria-live="polite"></div>
       <button type="button" class="g-auth-submit" id="authSubmitBtn" onclick="checkMerchGuideAuth()">ロックを解除</button>
-      <a href="guide-admin.html" class="g-auth-back">← 運営ガイドに戻る</a>
+      <a href="index.html" class="g-auth-back" onclick="if(history.length>1){history.back();return false;}">← 前のページに戻る</a>
     </div>
   </div>
 
@@ -680,8 +680,9 @@
         <p>管理画面と同じ運営パスコードでログインできます（一度ログインすると16時間維持されます）。</p>
         <div class="g-cta-actions">
           <a href="merch.html" class="btn btn-primary">物販ページを開く →</a>
-          <a href="guide-admin.html" class="btn btn-secondary">🛠️ 運営ガイドを見る</a>
-          <a href="guide-tech.html" class="btn btn-secondary">📊 技術資料ガイドを見る</a>
+          <a href="guide.html" class="btn btn-secondary">📖 出演者ガイド</a>
+          <a href="guide-tech.html" class="btn btn-secondary">📊 技術資料ガイド</a>
+          <a href="guide-admin.html" class="btn btn-secondary">🛠️ 運営ガイド</a>
         </div>
       </section>
 
