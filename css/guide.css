@@ -55,6 +55,13 @@ body[data-guide="admin"] {
   --g-accent-border: rgba(109, 40, 217, 0.3);
 }
 
+body[data-guide="merch"] {
+  --g-accent: #059669;
+  --g-accent-strong: #047857;
+  --g-accent-soft: rgba(5, 150, 105, 0.1);
+  --g-accent-border: rgba(5, 150, 105, 0.3);
+}
+
 [data-theme="dark"] {
   --g-bg: #111114;
   --g-surface: #18181c;
@@ -103,6 +110,13 @@ body[data-guide="admin"] {
   --g-accent-strong: #c4b5fd;
   --g-accent-soft: rgba(167, 139, 250, 0.16);
   --g-accent-border: rgba(167, 139, 250, 0.35);
+}
+
+[data-theme="dark"] body[data-guide="merch"] {
+  --g-accent: #34d399;
+  --g-accent-strong: #6ee7b7;
+  --g-accent-soft: rgba(52, 211, 153, 0.16);
+  --g-accent-border: rgba(52, 211, 153, 0.35);
 }
 
 body.guide-body {
@@ -958,6 +972,14 @@ body.guide-body {
   align-items: start;
 }
 
+.m-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+  text-align: center;
+}
+
 .m-field {
   margin-bottom: 0.6rem;
 }
@@ -1408,6 +1430,136 @@ body.guide-body {
   color: var(--g-ink-3);
 }
 
+/* --- Password Gate Overlay (for staff-only guides) --- */
+.g-auth-hidden {
+  display: none !important;
+}
+
+.g-auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--g-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.g-auth-overlay.hidden {
+  display: none;
+}
+
+.g-auth-box {
+  background: var(--g-surface);
+  border: 1px solid var(--g-border);
+  border-radius: 18px;
+  padding: 2rem 1.75rem 1.75rem;
+  max-width: 370px;
+  width: 100%;
+  text-align: center;
+  box-shadow: var(--g-shadow-md);
+}
+
+.g-auth-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--g-accent-strong);
+  margin-bottom: 0.4rem;
+}
+
+.g-auth-box h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--g-ink);
+  margin-bottom: 0.4rem;
+}
+
+.g-auth-desc {
+  font-size: 0.84rem;
+  color: var(--g-ink-3);
+  margin-bottom: 1.4rem;
+  line-height: 1.55;
+}
+
+.g-auth-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  background: var(--g-subtle);
+  border: 1px solid var(--g-border-strong);
+  border-radius: 10px;
+  color: var(--g-ink);
+  font-family: var(--font-sans);
+  font-size: 1.15rem;
+  text-align: center;
+  letter-spacing: 0.32em;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.g-auth-input:focus {
+  border-color: var(--g-accent);
+  box-shadow: 0 0 0 3px var(--g-accent-soft);
+}
+
+.g-auth-input.error {
+  border-color: var(--g-err);
+  animation: gAuthShake 0.35s ease;
+}
+
+@keyframes gAuthShake {
+  0%, 100% { transform: translateX(0); }
+  25%, 75% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+}
+
+.g-auth-error {
+  color: var(--g-err);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  min-height: 1.2em;
+}
+
+.g-auth-submit {
+  width: 100%;
+  height: 44px;
+  margin-top: 0.65rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--g-accent);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+[data-theme="dark"] .g-auth-submit {
+  color: #0b1116;
+}
+
+.g-auth-submit:hover {
+  opacity: 0.9;
+}
+
+.g-auth-back {
+  display: inline-block;
+  margin-top: 1.1rem;
+  font-size: 0.8rem;
+  color: var(--g-ink-3);
+  text-decoration: none;
+}
+
+.g-auth-back:hover {
+  color: var(--g-accent-strong);
+  text-decoration: underline;
+}
+
 /* --- Small inline pill controls for interactive demos --- */
 .demo-toolbar {
   display: flex;
@@ -1475,6 +1627,26 @@ body.guide-body {
     padding: 0.5rem 0.75rem;
   }
 
+  .guide-switcher {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+    border-radius: 12px;
+    overflow: visible;
+  }
+
+  .guide-switcher a {
+    justify-content: center;
+    padding: 0.36rem 0.45rem;
+    font-size: 0.76rem;
+    border-radius: 9px;
+  }
+
+  .guide-subbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .g-hero {
     padding: 1.4rem 1.2rem 1.3rem;
   }
@@ -1498,6 +1670,10 @@ body.guide-body {
   .m-form-grid-3,
   .m-admin-split {
     grid-template-columns: 1fr;
+  }
+
+  .m-stat-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .g-faq-body {

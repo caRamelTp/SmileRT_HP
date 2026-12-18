@@ -177,10 +177,12 @@
         .conn-dot.offline { background: var(--m-err); }
         .conn-dot.local { background: var(--m-accent); }
         .tool-chip {
+            display: inline-flex; align-items: center; gap: 4px;
             height: 30px; padding: 0 10px; border-radius: 7px;
             border: 1px solid var(--m-border); background: var(--m-surface);
             color: var(--m-ink-2); font-family: var(--font-sans);
             font-size: 0.76rem; font-weight: 600; cursor: pointer;
+            text-decoration: none; white-space: nowrap;
             transition: border-color 120ms ease, color 120ms ease;
         }
         .tool-chip:hover { border-color: var(--m-border-strong); color: var(--m-ink); }
@@ -1396,6 +1398,7 @@
                         <span id="connText">接続中</span>
                     </span>
                     <div class="merch-meta-right">
+                        <a href="guide-merch.html" class="tool-chip" title="物販・在庫管理の使い方ガイド">📖 ガイド</a>
                         <button class="tool-chip" id="soundToggleBtn" onclick="MerchApp.toggleSound()" title="スキャン音量を切替（大 / 中 / OFF）">音: 大</button>
                         <button class="tool-chip" id="themeToggleBtn" onclick="MerchApp.toggleTheme()">テーマ</button>
                     </div>
@@ -1729,6 +1732,13 @@
                 </div>
             </section>
 
+            <div style="text-align:center; margin-top:var(--space-2xl); padding:var(--space-md) 0">
+                <a href="guide-merch.html" style="display:inline-flex; align-items:center; gap:0.3rem; color:var(--m-ink-3); font-size:0.78rem; text-decoration:none; padding:0.4rem 0.85rem; border-radius:var(--radius-full); transition:all 0.2s ease"
+                   onmouseover="this.style.color='var(--m-accent)'; this.style.background='var(--m-subtle)'"
+                   onmouseout="this.style.color='var(--m-ink-3)'; this.style.background='transparent'">
+                    📖 物販・在庫管理ガイド
+                </a>
+            </div>
         </div>
     </div>
 

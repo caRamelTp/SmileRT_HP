@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>物販ガイド — SmileRT LIVE Manager</title>
+  <meta name="description" content="SmileRT 物販・在庫管理ガイド — 商品登録・QRシール印刷・ランダム箱投入・レジ販売・売上照合まで徹底解説">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/guide.css">
+  <script>if(localStorage.getItem('smilert-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')</script>
+</head>
+<body class="guide-body" data-guide="merch">
+  <!-- パスコード認証オーバーレイ（管理画面・物販ページと共通） -->
+  <div class="g-auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="g-auth-box">
+      <div class="g-auth-kicker">🔒 SmileRT Staff Only</div>
+      <h2 id="authTitle">物販ガイド</h2>
+      <p class="g-auth-desc">閲覧には運営パスコードが必要です。<br>管理画面・物販ページと同じパスコードを入力してください。</p>
+      <input type="password" class="g-auth-input" id="authPass" placeholder="パスコード" autocomplete="off" inputmode="numeric">
+      <div class="g-auth-error" id="authError" aria-live="polite"></div>
+      <button type="button" class="g-auth-submit" id="authSubmitBtn" onclick="checkMerchGuideAuth()">ロックを解除</button>
+      <a href="guide-admin.html" class="g-auth-back">← 運営ガイドに戻る</a>
+    </div>
+  </div>
+
+  <header class="site-header g-auth-hidden" id="guideHeader">
+    <div class="container">
+      <a href="index.html" class="site-logo"><span>SmileRT</span></a>
+      <nav class="site-nav">
+        <a href="index.html">ホーム</a>
+        <a href="performer.html">出演者</a>
+        <a href="admin.html">管理</a>
+        <a href="view.html">技術資料</a>
+        <a href="merch.html">物販</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ガイド共通サブバー -->
+  <div class="guide-subbar g-auth-hidden" id="guideSubbar">
+    <div class="guide-subbar-inner">
+      <nav class="guide-switcher" aria-label="ガイド切り替え">
+        <a href="guide.html">📖 出演者ガイド</a>
+        <a href="guide-tech.html">📊 技術資料ガイド</a>
+        <a href="guide-admin.html">🛠️ 運営ガイド</a>
+        <a href="guide-merch.html" class="active">🔒 物販ガイド</a>
+      </nav>
+      <div class="guide-subbar-actions">
+        <button type="button" class="g-theme-btn" onclick="toggleGuideTheme()" aria-label="テーマ切替">
+          <span id="guideThemeIcon">🌙</span><span id="guideThemeLabel">ダーク</span>
+        </button>
+        <a href="merch.html" class="g-launch-btn">物販ページへ →</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="guide-shell g-auth-hidden" id="guideShell">
+    <!-- 左サイド目次（PC） -->
+    <aside class="guide-toc" aria-label="目次">
+      <div class="guide-toc-title">目次</div>
+      <ul>
+        <li><a href="#types"><span class="toc-num">★</span> 2つの商品タイプ</a></li>
+        <li><a href="#setup"><span class="toc-num">1</span> 商品登録・QR印刷</a></li>
+        <li><a href="#stock"><span class="toc-num">2</span> 在庫・箱管理</a></li>
+        <li><a href="#pos"><span class="toc-num">3</span> レジ・スキャン販売</a></li>
+        <li><a href="#sales"><span class="toc-num">4</span> 売上集計・レジ締め</a></li>
+        <li><a href="#faq"><span class="toc-num">？</span> トラブル対処・FAQ</a></li>
+      </ul>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="guide-main">
+      <!-- モバイル用折りたたみ目次 -->
+      <details class="guide-mobile-toc">
+        <summary>📑 このページの目次を開く</summary>
+        <div class="guide-mobile-toc-links">
+          <a href="#types">2つの商品タイプ</a>
+          <a href="#setup">1. 商品・QR印刷</a>
+          <a href="#stock">2. 在庫・箱管理</a>
+          <a href="#pos">3. レジ販売</a>
+          <a href="#sales">4. 売上・レジ締め</a>
+          <a href="#faq">トラブル・FAQ</a>
+        </div>
+      </details>
+
+      <!-- Hero -->
+      <section class="g-hero">
+        <div class="g-hero-badge">🛍️ 物販・在庫管理スタッフ向け</div>
+        <h1>物販・在庫管理ガイド</h1>
+        <p class="g-hero-lead">
+          ランダム商品のQR管理から、箱への投入・シークレット排出率調整・複数レジでの同時販売・終了後の現金照合まで、<strong>事前準備〜当日撤収の流れ</strong>に沿って解説します。
+        </p>
+        <div class="g-hero-meta">
+          <span>🔒 ログイン：<strong>運営パスコード（16時間維持）</strong></span>
+          <span>📱 複数レジ：<strong>リアルタイム同期＆二重売り防止</strong></span>
+          <span>🖨️ QR印刷：<strong>A4シール・PDF・テプラCSV対応</strong></span>
+          <span>🔊 音：<strong>会場向け大音量レジ音</strong></span>
+        </div>
+
+        <div class="g-roadmap">
+          <a href="#setup" class="g-road-item">
+            <span class="g-road-step">事前準備</span>
+            <span class="g-road-title">商品登録・QR印刷</span>
+            <span class="g-road-desc">グッズ作成とシール印刷</span>
+          </a>
+          <a href="#stock" class="g-road-item">
+            <span class="g-road-step">開場前</span>
+            <span class="g-road-title">箱投入・シークレット</span>
+            <span class="g-road-desc">控えから箱へ移して準備</span>
+          </a>
+          <a href="#pos" class="g-road-item">
+            <span class="g-road-step">物販本番</span>
+            <span class="g-road-title">レジ・スキャン販売</span>
+            <span class="g-road-desc">QR読取・会計・無料配布</span>
+          </a>
+          <a href="#sales" class="g-road-item">
+            <span class="g-road-step">終了後</span>
+            <span class="g-road-title">売上集計・レジ締め</span>
+            <span class="g-road-desc">現金照合・CSV出力</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- まず覚える2つの商品タイプ -->
+      <section class="g-section" id="types">
+        <div class="g-sec-head">
+          <span class="g-step-badge">★</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">BASICS</div>
+            <h2>まず覚える「2つの商品タイプ」の違い</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          物販システムではグッズを<strong>「ランダム」</strong>と<strong>「通常グッズ」</strong>の2種類に分けて管理します。それぞれの仕組みを押さえておくと操作に迷いません。
+        </p>
+
+        <div class="g-card-grid is-2col">
+          <div class="g-mini-card" style="background:var(--g-accent-soft);border-color:var(--g-accent-border);">
+            <h4>🎲 ランダム商品 <span class="g-tag rec">箱投入＋個別QR</span></h4>
+            <p style="margin-bottom:0.45rem;">ランダムステッカー・アクキーなど、中身が見えない商品向け。</p>
+            <ul style="margin:0 0 0 1.1rem;font-size:0.8rem;color:var(--g-ink-2);line-height:1.6;">
+              <li><strong>2層在庫</strong>：「手元（控え）」から「箱の中」へ移して販売</li>
+              <li><strong>1枚ごと別QR</strong>：シール本体に種類名を出さず中身バレ防止＆二重売り防止</li>
+              <li><strong>シークレット対応</strong>：目標排出率（%）から投入枚数を自動計算</li>
+            </ul>
+          </div>
+
+          <div class="g-mini-card" style="background:var(--g-ok-bg);border-color:var(--g-ok-border);">
+            <h4>👕 通常グッズ <span class="g-tag ok">サイズ別＋タップ販売</span></h4>
+            <p style="margin-bottom:0.45rem;">パーカー・Tシャツ・タオルなど、選んで買う商品向け。</p>
+            <ul style="margin:0 0 0 1.1rem;font-size:0.8rem;color:var(--g-ink-2);line-height:1.6;">
+              <li><strong>シンプル在庫</strong>：S / M / L / XL などの種類ごとに在庫数を管理</li>
+              <li><strong>タップで即追加</strong>：レジ画面のボタンを押すだけでカートへ（固定QRにも対応）</li>
+              <li><strong>種類別価格OK</strong>：特定サイズだけ別単価にする設定も可能</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 1: 事前準備（商品登録・QR印刷） -->
+      <section class="g-section" id="setup">
+        <div class="g-sec-head">
+          <span class="g-step-badge">1</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 1 — SETUP &amp; QR PRINT</div>
+            <h2>事前準備：商品登録 ＆ QRシールの印刷</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          <strong>「商品・QR印刷」タブ</strong>でグッズを登録し、ランダム商品用のQRシールを印刷します。<br>
+          定番のランダムステッカーを作るなら<strong>「ステッカー15種×100枚を追加」</strong>ボタンで一瞬でひな形を作成できます。
+        </p>
+
+        <!-- UI Mock: QR Print Setup -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">merch.html — 商品・QR印刷タブ</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div class="m-form-box" style="margin-bottom:0.7rem;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.4rem;margin-bottom:0.55rem;">
+                <strong style="font-size:0.86rem;">商品（グッズ）管理</strong>
+                <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">
+                  <span class="demo-pill">ステッカー15種×100枚を追加</span>
+                  <span class="m-save-btn" style="padding:3px 10px;font-size:0.73rem;">新規グッズを追加</span>
+                  <span class="pin">1</span>
+                </div>
+              </div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);">
+                🎲 ランダムステッカー（15種＋シークレット1種 / ¥300）　｜　👕 SmileRTパーカー（S〜XL / ¥5,500）
+              </div>
+            </div>
+
+            <div class="m-form-box">
+              <div style="font-weight:800;font-size:0.86rem;margin-bottom:0.6rem;">QRシール作成・テンプレート印刷</div>
+              <div class="m-form-grid">
+                <div class="m-field">
+                  <label>1. 対象商品 ＆ 発行メモ <span class="pin">2</span></label>
+                  <div class="m-fake-input">ランダムステッカー / 例: Vol.12 初回分</div>
+                </div>
+                <div class="m-field">
+                  <label>2. 用紙・サイズテンプレート <span class="pin">3</span></label>
+                  <div class="m-fake-input">エーワン 65面（A4・おすすめ）</div>
+                </div>
+              </div>
+              <div class="m-field">
+                <label>3. シールの見た目 ＆ オプション <span class="pin">4</span></label>
+                <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;font-size:0.74rem;">
+                  <span class="m-chip">シンプルQRのみ</span>
+                  <span class="m-chip active">✓ QR＋英数字ID</span>
+                  <span class="m-chip">公式シール風</span>
+                  <span style="color:var(--text-secondary);margin-left:0.3rem;">☑️ 種類ごとに改ページ</span>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;margin-top:0.55rem;">
+                <span class="m-save-btn" style="padding:4px 12px;font-size:0.74rem;">QRを発行して印刷</span>
+                <span class="demo-pill">テプラ用CSV出力</span>
+                <span class="demo-pill">位置合わせテスト印刷（発行なし）</span>
+                <span class="pin">5</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>新規グッズを追加</strong>：管理タイプ（ランダム / 通常）・単価・種類数・シークレット種類数・初期在庫数を入力して作成します。作成後も種類名・色・シークレット設定・単価を編集できます。</div></li>
+          <li><span class="pin">2</span><div><strong>対象商品 ＆ 種類別発行枚数</strong>：印刷したい商品と各種類の枚数を指定します。発行メモ（例：Vol.12初回分）を入れておくと履歴から探しやすくなります。</div></li>
+          <li><span class="pin">3</span><div><strong>用紙テンプレート</strong>：エーワン（65面おすすめ / 44面 / 95面 / 24面 / 丸型20mm）・A4フリーカット48面・テプラ（18mm / 24mm）を内蔵。<strong>「mmサイズ微調整・カスタム保存」</strong>で手元の用紙に合わせることもできます。</div></li>
+          <li><span class="pin">4</span><div><strong>シールの見た目</strong>：迷ったら<strong>「QR＋英数字ID」</strong>がおすすめ（印刷が擦れてもID手入力で読取できます）。「種類ごとに改ページ」をONにしておくと、袋への貼り間違いを防げます。</div></li>
+          <li><span class="pin">5</span><div><strong>テスト印刷 → 本番印刷</strong>：まずは<strong>「位置合わせテスト印刷（発行なし）」</strong>を普通紙に印刷し、シール台紙に透かしてズレがないか確認しましょう。ズレがあれば「ズレ補正 X/Y (mm)」を調整できます。</div></li>
+        </ul>
+
+        <div class="g-callout ok">
+          <div class="g-callout-title">🤫 ランダム商品は「中身バレしない」安心設計</div>
+          ランダム商品のシール本体には種類名を印字しません。代わりに<strong>用紙の上部見出しにだけ貼付ガイド（種類名）</strong>が印字されるため、作業するスタッフは迷わず貼れて、お客さんからは中身が分かりません！
+        </div>
+
+        <div class="g-callout info">
+          <div class="g-callout-title">📱 スマホ印刷・コンビニ印刷 ＆ バッチ履歴</div>
+          <ul style="margin:0.25rem 0 0 1.2rem;">
+            <li>印刷プレビュー画面の<strong>「PDFを保存 / 共有」</strong>から実寸mm精度のPDFを作れます。印刷時は必ず<strong>「倍率100%（実際のサイズ）」「余白なし」</strong>を選んでください。</li>
+            <li>仕上がりプレビューでは<strong>「標準表示（1円玉比較）」</strong>と<strong>「実寸 1:1」</strong>を切り替えられます。</li>
+            <li>画面下の<strong>「発行済みQRバッチ履歴」</strong>から、過去の印刷データの再印刷・テプラCSV再出力・コード確認・未販売QRの一括無効化が行えます。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- STEP 2: 開場前（在庫・箱管理） -->
+      <section class="g-section" id="stock">
+        <div class="g-sec-head">
+          <span class="g-step-badge">2</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 2 — STOCK &amp; BOX</div>
+            <h2>開場前：在庫・箱管理（ランダム箱投入 ＆ シークレット調整）</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          ランダム商品は<strong>「手元（控え）」から「箱の中」へ移して</strong>販売準備をします。<br>
+          <strong>「在庫・箱管理」タブ</strong>を開き、実際に箱へ入れる枚数と同じ数をアプリ上でも投入してください。
+        </p>
+
+        <div class="g-timeline">
+          <div class="g-tl-step">
+            <div class="g-tl-phase">① 登録直後</div>
+            <div class="g-tl-title">すべて「手元（控え）」</div>
+            <div class="g-tl-desc">発注した在庫は最初すべて「手元（控え）」に入り、箱の中は 0 枚の状態です。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">② 箱へ投入</div>
+            <div class="g-tl-title">控え → 「箱の中」へ移動</div>
+            <div class="g-tl-desc">実際に抽選箱に入れる分だけ一括投入します。箱の中のシークレット排出率もリアルタイムで計算されます。</div>
+          </div>
+          <div class="g-tl-step">
+            <div class="g-tl-phase">③ 販売＆補充</div>
+            <div class="g-tl-title">売れると箱から −1</div>
+            <div class="g-tl-desc">会計が確定すると箱在庫が自動で減ります。減ったら「箱0枚のみ補充」でサッと追加できます。</div>
+          </div>
+        </div>
+
+        <!-- UI Mock: Stock & Box Management -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">merch.html — 在庫・箱管理タブ</span>
+            <span class="ui-mock-tag">画面イメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.4rem;margin-bottom:0.65rem;">
+              <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <strong style="font-size:0.95rem;">ランダムステッカー</strong>
+                <span class="g-tag rec">ランダム</span>
+                <span class="g-tag warn">シークレット 5%</span>
+                <span class="g-tag opt">¥300</span>
+              </div>
+              <span style="font-size:0.74rem;color:var(--text-secondary);">16種 ／ 箱0枚: <strong style="color:var(--g-ok);">0種</strong></span>
+            </div>
+
+            <!-- 4 Mini Stats -->
+            <div class="m-stat-grid">
+              <div class="m-form-box" style="padding:0.45rem;"><div style="font-size:0.68rem;color:var(--text-muted);">箱の中</div><strong style="font-size:1rem;color:var(--g-accent-strong);">158</strong></div>
+              <div class="m-form-box" style="padding:0.45rem;"><div style="font-size:0.68rem;color:var(--text-muted);">手元（控え）</div><strong style="font-size:1rem;">1,342</strong></div>
+              <div class="m-form-box" style="padding:0.45rem;"><div style="font-size:0.68rem;color:var(--text-muted);">販売済</div><strong style="font-size:1rem;color:var(--g-ok);">10</strong></div>
+              <div class="m-form-box" style="padding:0.45rem;"><div style="font-size:0.68rem;color:var(--text-muted);">発注総数</div><strong style="font-size:1rem;">1,510</strong></div>
+            </div>
+
+            <!-- Bulk inject bar -->
+            <div class="m-form-box" style="margin-bottom:0.55rem;padding:0.65rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;font-size:0.75rem;">
+              <strong>箱へ一括投入</strong>
+              <span class="m-fake-input" style="padding:2px 8px;min-height:auto;font-size:0.74rem;">通常のみ ▾</span>
+              <span>各種</span>
+              <span class="m-fake-input" style="padding:2px 10px;min-height:auto;font-size:0.74rem;">10</span>
+              <span>枚</span>
+              <span class="m-save-btn" style="padding:3px 10px;font-size:0.72rem;">通常種を一括投入</span>
+              <span class="pin">1</span>
+              <span class="demo-pill">箱0枚のみ補充</span>
+              <span class="pin">2</span>
+            </div>
+
+            <!-- Secret target bar -->
+            <div class="m-form-box pin-ring" style="padding:0.65rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;font-size:0.75rem;background:var(--g-warn-bg);border-color:var(--g-warn-border);">
+              <strong style="color:var(--g-warn);">シークレット目標率</strong>
+              <span class="m-fake-input" style="padding:2px 8px;min-height:auto;font-size:0.74rem;background:var(--g-surface);">5 %</span>
+              <span class="m-chip">3%</span>
+              <span class="m-chip active">5%</span>
+              <span class="m-chip">10%</span>
+              <span style="color:var(--g-ink-2);">→ 追加 <strong>+8枚</strong>（約1/20）</span>
+              <span class="demo-pill">目標%で投入</span>
+              <span class="pin">3</span>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>通常種を一括投入</strong>：シークレット枠がある商品は、誤ってシークレットを大量投入しないよう初期設定が<strong>「通常のみ」</strong>になっています。まず通常種類をまとめて箱へ入れましょう。</div></li>
+          <li><span class="pin">2</span><div><strong>箱0枚のみ補充</strong>：物販中に売り切れた種類だけをまとめて補充できる便利ボタンです。各種類カードからも個別に投入・回収（控えへ戻す）ができます。</div></li>
+          <li><span class="pin">3</span><div><strong>シークレット目標率で自動投入</strong>：箱の中の通常枚数に対して「シークレットを何%にしたいか（3% / 5% / 10% 等）」を選ぶだけで必要枚数を自動計算し、ボタン1つで控えから均等投入できます！</div></li>
+        </ul>
+
+        <div class="g-callout info">
+          <div class="g-callout-title">📝 通常グッズの在庫増減 ＆ 操作履歴</div>
+          通常グッズ（パーカー等）は、各サイズカードの <code>+1</code> / <code>+5</code> / <code>-1</code> ボタンで在庫を調整できます（別レジで会計中の数量以下には減らせない保護付き）。すべての投入・調整操作はページ下部の<strong>「投入・在庫操作の履歴（直近50件）」</strong>に記録されます。
+        </div>
+      </section>
+
+      <!-- STEP 3: 物販本番（レジ・スキャン販売） -->
+      <section class="g-section" id="pos">
+        <div class="g-sec-head">
+          <span class="g-step-badge">3</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 3 — POS &amp; SCANNING</div>
+            <h2>物販本番：レジ・スキャン ＆ お会計の流れ</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          当日のレジ係がメインで使うのが<strong>「レジ・スキャン」タブ</strong>です。<br>
+          最初に画面一番上のバーで<strong>「開催回」と「担当レジ」</strong>を確認してから販売を始めましょう！
+        </p>
+
+        <div class="g-callout warn">
+          <div class="g-callout-title">✅ 販売前に「開催回」と「担当レジ」を必ずチェック！</div>
+          複数のスマホ・タブレットで同時にレジを回すときは、端末ごとに<strong>別々の「担当レジ」（例：レジA / レジB）</strong>を選んでください。こうしておくと終了後の現金照合がレジごとにピタリと合います。<br>
+          ※ 選択忘れ防止のため、初回操作時に確認画面（チェックイン）が出ます。日付が違う開催回を選んでいるときも自動で教えてくれます。
+        </div>
+
+        <h3 class="g-h3">📱 レジ画面の使い分け（下のボタンで画面を切り替えられます）</h3>
+        <div class="g-tabs" role="tablist" data-tab-group="pos-demo">
+          <button type="button" class="g-tab-btn active" role="tab" aria-selected="true" data-tab-target="pos-normal">💳 通常の販売・会計</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="pos-inspect">🔍 中身確認（減らさない）</button>
+          <button type="button" class="g-tab-btn" role="tab" aria-selected="false" data-tab-target="pos-free">🎁 無料配布（スタッフ・景品等）</button>
+        </div>
+
+        <!-- Tab 1: 通常販売 -->
+        <div class="g-tab-panel active" id="pos-normal" data-tab-panel="pos-demo">
+          <div class="ui-mock">
+            <div class="ui-mock-bar">
+              <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+              <span class="ui-mock-url">merch.html — 通常のお会計イメージ</span>
+              <span class="ui-mock-tag">販売スキャン</span>
+            </div>
+            <div class="ui-mock-body">
+              <!-- Topbar mini -->
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;padding:0.5rem 0.65rem;border-radius:9px;background:var(--g-subtle);border:1px solid var(--border-color);font-size:0.74rem;margin-bottom:0.75rem;">
+                <span>開催回: <strong>Smile RT Vol.12</strong></span>
+                <span>｜ 担当レジ: <strong>レジA</strong></span>
+                <span class="pin">1</span>
+                <span style="margin-left:auto;display:inline-flex;gap:0.35rem;align-items:center;">
+                  <span class="g-tag ok">● オンライン同期</span>
+                  <span class="demo-pill" style="padding:1px 7px;font-size:0.7rem;">音: 大</span>
+                </span>
+              </div>
+
+              <!-- Cart subtotal -->
+              <div class="m-form-box" style="margin-bottom:0.75rem;">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.45rem;">
+                  <div>
+                    <div style="font-size:0.68rem;color:var(--text-muted);">今回のお会計（カート）</div>
+                    <strong style="font-size:1.3rem;font-family:var(--font-mono);">¥6,100</strong>
+                    <span style="font-size:0.78rem;color:var(--text-secondary);margin-left:0.35rem;">3点</span>
+                  </div>
+                  <span style="font-size:0.74rem;color:var(--text-muted);">カートをクリア</span>
+                </div>
+                <div style="font-size:0.76rem;border-top:1px solid var(--border-color);padding-top:0.45rem;margin-bottom:0.55rem;display:grid;gap:0.3rem;">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;"><span>🎲 ランダムステッカー（種類03） <span style="color:var(--text-muted);">QR: S2K9M4</span></span><strong style="white-space:nowrap;flex-shrink:0;font-family:var(--font-mono);">¥300</strong></div>
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;"><span>🎲 ランダムステッカー（シークレット） <span class="g-tag warn">シークレット</span></span><strong style="white-space:nowrap;flex-shrink:0;font-family:var(--font-mono);">¥300</strong></div>
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;"><span>👕 SmileRTパーカー（L） <span style="color:var(--text-muted);">タップ追加</span></span><strong style="white-space:nowrap;flex-shrink:0;font-family:var(--font-mono);">¥5,500</strong></div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;border-top:1px solid var(--border-color);padding-top:0.55rem;font-size:0.74rem;">
+                  <span class="m-fake-input" style="padding:3px 10px;min-height:auto;">お預かり: 10000</span>
+                  <span class="m-chip">ぴったり</span>
+                  <span class="m-chip">+1000</span>
+                  <span class="m-chip">+5000</span>
+                  <span class="pin">3</span>
+                  <span style="margin-left:auto;display:inline-flex;align-items:center;gap:0.4rem;flex-wrap:nowrap;">
+                    <span style="font-weight:800;color:var(--g-ok);white-space:nowrap;">お釣り ¥3,900</span>
+                    <span class="m-save-btn" style="padding:5px 14px;font-size:0.78rem;white-space:nowrap;">会計を確定</span>
+                    <span class="pin">4</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Scanner + Tap controls -->
+              <div class="m-form-grid">
+                <div class="m-form-box" style="padding:0.7rem;">
+                  <div style="display:flex;gap:0.3rem;margin-bottom:0.5rem;">
+                    <span class="m-chip active">販売スキャン</span>
+                    <span class="m-chip">中身確認（減らさない）</span>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">
+                    <span class="m-save-btn" style="padding:3px 10px;font-size:0.72rem;">カメラを起動</span>
+                    <span class="demo-pill">QRなしで手動販売</span>
+                    <span class="pin">2</span>
+                  </div>
+                </div>
+                <div class="m-form-box" style="padding:0.7rem;">
+                  <div style="font-weight:700;font-size:0.78rem;margin-bottom:0.4rem;">通常グッズ（タップで追加）</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+                    <span class="demo-pill">パーカー M（残5）</span>
+                    <span class="demo-pill active">パーカー L（残3）</span>
+                    <span class="demo-pill">パーカー XL（残2）</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <ul class="pin-legend">
+            <li><span class="pin">1</span><div><strong>開催回・担当レジ・音量</strong>：音量は「大 / 中 / OFF」で切替可能。ライブ会場のBGM中でも聞き分けやすい高明瞭度レジ音が鳴ります。</div></li>
+            <li><span class="pin">2</span><div><strong>商品をカートに入れる</strong>：ランダム商品は「カメラを起動」してQRを連続スキャン（Bluetoothリーダーや手入力もOK）。通常グッズは右のボタンをタップ。QRが読めない破損シールは<strong>「QRなしで手動販売」</strong>から追加できます。</div></li>
+            <li><span class="pin">3</span><div><strong>お預かり・お釣り計算</strong>：お預かり額を入れるか「ぴったり / +500 / +1000 / +5000 / +10000」ボタンを押すとお釣りが自動計算されます。</div></li>
+            <li><span class="pin">4</span><div><strong>会計を確定</strong>：押した瞬間に在庫が減り、売上が記録されます（チャイム音）。キャンセルするときは「カートをクリア」を押すと仮確保も即解除されます。</div></li>
+          </ul>
+        </div>
+
+        <!-- Tab 2: 中身確認モード -->
+        <div class="g-tab-panel" id="pos-inspect" data-tab-panel="pos-demo">
+          <div class="g-callout info" style="margin-top:0;">
+            <div class="g-callout-title">🔍 「中身確認（減らさない）」モードの使い方</div>
+            スキャナー上部の切替ボタンを<strong>「中身確認（減らさない）」</strong>にしてQRをかざすと、<strong>在庫を減らさず・カートにも入れずに</strong>その袋の中身（種類名・シークレットかどうか・すでに販売済みか）だけを画面表示できます。<br>
+            開場前の検品や、袋が混ざってしまったときの仕分けに便利です！（確認後は「販売スキャン」に戻すのをお忘れなく）
+          </div>
+        </div>
+
+        <!-- Tab 3: 無料配布 -->
+        <div class="g-tab-panel" id="pos-free" data-tab-panel="pos-demo">
+          <div class="g-callout ok" style="margin-top:0;">
+            <div class="g-callout-title">🎁 無料配布（出演者・スタッフ配布・景品など）の記録方法</div>
+            <ol style="margin:0.3rem 0 0 1.2rem;">
+              <li>通常どおりQRスキャンやタップで商品をカートに入れます。</li>
+              <li>カート内の各商品にある<strong>「無料」</strong>ボタン（または全品まとめて<strong>「すべて無料」</strong>）を押します。</li>
+              <li>配布理由（例：出演者配布、景品など）を選んで<strong>「無料で確定」</strong>（有料品と混ぜることも可能）を押します。</li>
+            </ol>
+            <div style="margin-top:0.45rem;">→ <strong>在庫数は正確に −1 されつつ、現金売上（¥0）には混ざらない</strong>ため、終了後の現金照合がズレません！</div>
+          </div>
+        </div>
+
+        <h3 class="g-h3">🛡️ 現場で助かる3つの安全機能</h3>
+        <div class="g-card-grid">
+          <div class="g-mini-card">
+            <h4>🔒 5分間の自動仮確保</h4>
+            <p>カートに入れたQR・在庫は<strong>5分間ロック</strong>されます。他レジが同じQRを読んだり、残り1点を同時売りするのを自動防止します。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>🔊 音で分かるフィードバック</h4>
+            <p>スキャン成功・会計確定・中身確認・在庫警告・エラー（二重スキャン等）で音が異なるため、手元を見ながらでもミスに気づけます。</p>
+          </div>
+          <div class="g-mini-card">
+            <h4>↩️ ワンタップで「取消」</h4>
+            <p>間違えて会計確定しても、右下の「直近の販売」（または売上集計）から<strong>「取消」</strong>を押せば売上取消＆在庫・QRも元に戻ります。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: 終了後（売上集計・レジ締め） -->
+      <section class="g-section" id="sales">
+        <div class="g-sec-head">
+          <span class="g-step-badge">4</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">STEP 4 — SALES &amp; CASH CHECK</div>
+            <h2>終了後：売上集計 ＆ 担当レジ別の現金照合</h2>
+          </div>
+        </div>
+        <p class="g-p">
+          物販が終わったら<strong>「売上集計」タブ</strong>で本日の開催回を選び、各レジの現金と照合します。
+        </p>
+
+        <!-- UI Mock: Sales Tab -->
+        <div class="ui-mock">
+          <div class="ui-mock-bar">
+            <span class="ui-mock-dots"><span></span><span></span><span></span></span>
+            <span class="ui-mock-url">merch.html — 売上集計タブ</span>
+            <span class="ui-mock-tag">レジ締めイメージ</span>
+          </div>
+          <div class="ui-mock-body">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin-bottom:0.75rem;font-size:0.75rem;">
+              <span class="m-fake-input" style="padding:3px 9px;min-height:auto;">開催回: Smile RT Vol.12 ▾</span>
+              <span class="m-fake-input" style="padding:3px 9px;min-height:auto;">全レジ ▾</span>
+              <span class="m-fake-input" style="padding:3px 9px;min-height:auto;">全商品 ▾</span>
+              <span class="pin">1</span>
+              <span class="demo-pill" style="margin-left:auto;">CSV出力</span>
+              <span class="pin">3</span>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.55rem;margin-bottom:0.75rem;">
+              <div class="m-form-box" style="padding:0.65rem;">
+                <div style="font-size:0.7rem;color:var(--text-muted);">売上合計</div>
+                <strong style="font-size:1.15rem;color:var(--g-accent-strong);font-family:var(--font-mono);">¥48,600</strong>
+                <div style="font-size:0.68rem;color:var(--text-muted);">無料配布分 定価計 ¥900</div>
+              </div>
+              <div class="m-form-box" style="padding:0.65rem;">
+                <div style="font-size:0.7rem;color:var(--text-muted);">販売・配布点数</div>
+                <strong style="font-size:1.15rem;font-family:var(--font-mono);">64点</strong>
+                <div style="font-size:0.68rem;color:var(--text-muted);">有料 61点 · 無料 3点</div>
+              </div>
+            </div>
+
+            <div class="m-form-box pin-ring" style="padding:0.7rem;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;">
+                <strong style="font-size:0.82rem;">担当レジ別 売上（現金照合用）</strong>
+                <span class="pin">2</span>
+              </div>
+              <div class="demo-tt-wrap">
+                <table class="demo-tt" style="min-width:420px;">
+                  <thead>
+                    <tr><th>担当レジ</th><th>有料点数</th><th>無料点数</th><th>現金売上</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>レジA</td><td style="text-align:center;">35点</td><td style="text-align:center;">2点</td><td class="mono" style="text-align:right;font-weight:700;">¥27,900</td></tr>
+                    <tr><td>レジB</td><td style="text-align:center;">26点</td><td style="text-align:center;">1点</td><td class="mono" style="text-align:right;font-weight:700;">¥20,700</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="pin-legend">
+          <li><span class="pin">1</span><div><strong>絞り込みフィルタ</strong>：開催回・担当レジ・商品ごとに切り替えられます。「取消済を含む」にチェックを入れるとキャンセル履歴も確認できます。</div></li>
+          <li><span class="pin">2</span><div><strong>担当レジ別 売上</strong>：各レジの「現金売上」と、手元の現金（レジ内合計 − 最初の釣銭準備金）が一致するか照合します。無料配布分は別カウントなので計算が狂いません。</div></li>
+          <li><span class="pin">3</span><div><strong>CSV出力</strong>：現在の絞り込み条件の販売履歴をUTF-8 CSVで保存します。精算報告やスプレッドシート管理にそのまま使えます。</div></li>
+        </ul>
+      </section>
+
+      <!-- FAQ / トラブル対処 -->
+      <section class="g-section" id="faq">
+        <div class="g-sec-head">
+          <span class="g-step-badge is-soft">？</span>
+          <div class="g-sec-head-text">
+            <div class="g-sec-kicker">TROUBLESHOOTING &amp; FAQ</div>
+            <h2>現場のトラブル対処 ＆ よくある質問</h2>
+          </div>
+        </div>
+
+        <div class="g-faq-list">
+          <details class="g-faq" open>
+            <summary>シールが擦れたり破れたりしてQRがカメラで読めない！</summary>
+            <div class="g-faq-body">
+              2つの対処法があります。<br>
+              ① <strong>「QR＋英数字ID」</strong>で印刷していれば、スキャナー下の入力欄に印字されている短いIDを手入力して「読取」を押せばそのまま販売できます。<br>
+              ② IDも読めない場合は<strong>「QRなしで手動販売」</strong>ボタンから商品と種類を選んでカートに追加してください。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>「他のレジで会計中」と表示されてスキャンできない</summary>
+            <div class="g-faq-body">
+              別の担当レジのカートに同じQR（または最後の1点の在庫）が入っている状態です。二重売りを防ぐため<strong>最大5分間ロック</strong>されます。相手レジが会計を確定するか「カートをクリア」すればすぐ解除されます。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>ランダム商品を箱に「入れ忘れて」スキャンしてしまった！</summary>
+            <div class="g-faq-body">
+              箱在庫が0枚の状態で売ると、警告音が鳴り箱在庫がマイナス（例：<code>-1</code>）で記録されます。実際の物販は止めずにそのまま進め、あとから「在庫・箱管理」タブで箱へ投入すればマイナス分が自動で相殺されます。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>間違えて会計を確定してしまった・お客さんが返品したい</summary>
+            <div class="g-faq-body">
+              レジ画面右下の<strong>「直近の販売」</strong>（または「売上集計」タブの販売履歴）で該当行の<strong>「取消」</strong>を押してください。売上が取り消され、減った在庫数と使用済みQRコードも自動で元に戻ります。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>スマホでQRシール印刷が開かない／ラベル枠からズレる</summary>
+            <div class="g-faq-body">
+              印刷プレビュー画面の<strong>「PDFを保存 / 共有」</strong>から実寸PDFを保存し、コンビニ印刷やAirPrintで<strong>「倍率100%（実際のサイズ）」「余白なし」</strong>で印刷してください。<br>
+              少しズレる場合は、プレビュー画面上部の<strong>「ズレ補正 X(mm) / Y(mm)」</strong>で位置を微調整できます。
+            </div>
+          </details>
+
+          <details class="g-faq">
+            <summary>通販や単独物販など、管理ページにないイベントで売上を付けたい</summary>
+            <div class="g-faq-body">
+              管理ページのイベントは自動で「開催回」一覧に反映されますが、それ以外にも上部バー「開催回」横の<strong>「+」ボタン</strong>から、事後通販や単独物販などの独自開催回を自由に追加できます。
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Bottom CTA -->
+      <section class="g-bottom-cta">
+        <h3>物販・在庫管理ページを開いて準備しましょう</h3>
+        <p>管理画面と同じ運営パスコードでログインできます（一度ログインすると16時間維持されます）。</p>
+        <div class="g-cta-actions">
+          <a href="merch.html" class="btn btn-primary">物販ページを開く →</a>
+          <a href="guide-admin.html" class="btn btn-secondary">🛠️ 運営ガイドを見る</a>
+          <a href="guide-tech.html" class="btn btn-secondary">📊 技術資料ガイドを見る</a>
+        </div>
+      </section>
+
+      <footer class="g-footer">
+        SmileRT LIVE Manager — 物販ガイド
+      </footer>
+    </main>
+  </div>
+
+  <script src="js/guide.js"></script>
+  <script>
+    (function () {
+      const MERCH_AUTH_KEY = 'smilert_merch_auth';
+      const ADMIN_AUTH_KEY = 'smilert_admin_auth';
+      const AUTH_PASS = '2525';
+      const MERCH_AUTH_DURATION = 16 * 60 * 60 * 1000;
+      const ADMIN_AUTH_DURATION = 10 * 60 * 1000;
+
+      function isAuthed() {
+        const now = Date.now();
+        const merchTs = parseInt(sessionStorage.getItem(MERCH_AUTH_KEY) || localStorage.getItem(MERCH_AUTH_KEY) || '0', 10);
+        if (merchTs && (now - merchTs) < MERCH_AUTH_DURATION) return true;
+        const adminTs = parseInt(sessionStorage.getItem(ADMIN_AUTH_KEY) || '0', 10);
+        if (adminTs && (now - adminTs) < ADMIN_AUTH_DURATION) return true;
+        return false;
+      }
+
+      function unlockGuide() {
+        const ov = document.getElementById('authOverlay');
+        if (ov) ov.classList.add('hidden');
+        ['guideHeader', 'guideSubbar', 'guideShell'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove('g-auth-hidden');
+        });
+      }
+
+      window.checkMerchGuideAuth = function () {
+        const input = document.getElementById('authPass');
+        const err = document.getElementById('authError');
+        if (!input) return;
+        if (input.value === AUTH_PASS) {
+          const nowStr = String(Date.now());
+          sessionStorage.setItem(MERCH_AUTH_KEY, nowStr);
+          localStorage.setItem(MERCH_AUTH_KEY, nowStr);
+          sessionStorage.setItem(ADMIN_AUTH_KEY, nowStr);
+          if (err) err.textContent = '';
+          unlockGuide();
+        } else {
+          input.classList.remove('error');
+          void input.offsetWidth;
+          input.classList.add('error');
+          if (err) err.textContent = 'パスコードが違います';
+          input.value = '';
+          input.focus();
+        }
+      };
+
+      if (isAuthed()) {
+        unlockGuide();
+      } else {
+        document.addEventListener('DOMContentLoaded', () => {
+          const input = document.getElementById('authPass');
+          if (input) {
+            input.focus();
+            input.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') window.checkMerchGuideAuth();
+            });
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
